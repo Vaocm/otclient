@@ -497,7 +497,8 @@ void MapView::updateRect(const Rect& rect) {
 
 void MapView::updateGeometry(const Size& visibleDimension)
 {
-    float scaleFactor = m_antiAliasingMode == Otc::ANTIALIASING_SMOOTH_RETRO ? 2.f : 1.f;
+    // Soul Eater: Antialiasing and Smooth Retro draw the map at 2x so HD item pictures keep their detail
+    float scaleFactor = m_antiAliasingMode == Otc::ANTIALIASING_DISABLED ? 1.f : 2.f;
 
     auto maxAwareRange = std::max<size_t>(visibleDimension.width(), visibleDimension.height());
 
