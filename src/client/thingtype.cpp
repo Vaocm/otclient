@@ -1013,6 +1013,21 @@ void ThingType::loadTexture(const int animationPhase)
                         }
                     }
 
+                    // Soul Eater: also repeat the edge pixels 1 px around the picture's visible area (only transparent pixels are
+                    // overwritten), so pictures that use part of their frame (e.g. grounds stored in 64x64 sprites) get no lines
+                    if (frameGutter > 0 && posData.rects.left() <= posData.rects.right() && posData.rects.top() <= posData.rects.bottom()) {
+                        const int areaLeft = posData.rects.left(), areaTop = posData.rects.top();
+                        const int areaRight = posData.rects.right(), areaBottom = posData.rects.bottom();
+                        for (int fx = areaLeft; fx <= areaRight; ++fx) {
+                            fullImage->setPixel(fx, areaTop - 1, fullImage->getPixel(fx, areaTop));
+                            fullImage->setPixel(fx, areaBottom + 1, fullImage->getPixel(fx, areaBottom));
+                        }
+                        for (int fy = areaTop - 1; fy <= areaBottom + 1; ++fy) {
+                            fullImage->setPixel(areaLeft - 1, fy, fullImage->getPixel(areaLeft, fy));
+                            fullImage->setPixel(areaRight + 1, fy, fullImage->getPixel(areaRight, fy));
+                        }
+                    }
+
                     posData.originRects = Rect(framePos, Size(m_size.width(), m_size.height()) * g_gameConfig.getSpriteSize());
                     posData.offsets = posData.rects.topLeft() - framePos;
                 }
