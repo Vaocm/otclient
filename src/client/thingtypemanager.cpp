@@ -29,6 +29,7 @@
 #include "thingtype.h"
 #include "framework/core/filestream.h"
 #include "framework/core/resourcemanager.h"
+#include "framework/graphics/texturemanager.h"
 #include "framework/otml/otmldocument.h"
 #ifdef FRAMEWORK_PROTOBUF
 #include <staticdata.pb.h>
@@ -163,6 +164,40 @@ bool ThingTypeManager::loadOtml(std::string file)
     }
 }
 
+void ThingTypeManager::setHdTexture(const ThingCategory category, const uint16_t id, const std::string& file, const uint8_t frames)
+{
+    if (category >= ThingLastCategory)
+        return;
+    const auto& info = (m_hdTextures[(static_cast<uint32_t>(category) << 16) | id] = HdTextureInfo{ file, frames });
+    applyHdTexture(category, id, info);
+}
+
+void ThingTypeManager::clearHdTextures()
+{
+    for (const auto& entry : m_hdTextures) {
+        const auto category = static_cast<ThingCategory>(entry.first >> 16);
+        const auto id = static_cast<uint16_t>(entry.first & 0xFFFF);
+        if (m_datLoaded && isValidDatId(id, category) && m_thingTypes[category][id] && !m_thingTypes[category][id]->isNull())
+            m_thingTypes[category][id]->setHdTexture(nullptr, 1);
+    }
+    m_hdTextures.clear();
+}
+
+void ThingTypeManager::applyHdTexture(const ThingCategory category, const uint16_t id, const HdTextureInfo& info)
+{
+    if (!m_datLoaded || !isValidDatId(id, category))
+        return;
+    const auto& type = m_thingTypes[category][id];
+    if (!type || type->isNull())
+        return;
+    const auto texture = g_textures.getTexture(info.file, true);
+    if (!texture) {
+        g_logger.warning("HD texture '{}' could not be loaded", info.file);
+        return;
+    }
+    type->setHdTexture(texture, info.frames);
+}
+
 bool ThingTypeManager::loadAppearances(const std::string& file)
 {
 #ifdef FRAMEWORK_PROTOBUF
@@ -233,6 +268,8 @@ bool ThingTypeManager::loadAppearances(const std::string& file)
             }
             m_datLoaded = true;
             m_proficiencyThingsCacheDirty = true;
+            for (const auto& [key, info] : m_hdTextures)
+                applyHdTexture(static_cast<ThingCategory>(key >> 16), static_cast<uint16_t>(key & 0xFFFF), info);
         } else {
             std::stringstream datFileStream;
             auto appearancesLib = appearances::Appearances();
