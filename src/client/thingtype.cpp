@@ -776,25 +776,40 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
     if (m_null || m_animationPhases == 0)
         return;
 
-    // Soul Eater HD items: draw the high resolution picture over the thing's whole tile area
-    if (m_hdTexture && !s_skipHd) {
+    // Soul Eater HD items: the map keeps its normal look; while it is drawn, the top item of an uncovered tile and
+    // flying missiles are drawn as their HD picture on top of the map at full screen resolution (same layer as the
+    // creature names, below the light so night still darkens them). Slots, covered tiles and lights use the normal sprite.
+    if (m_hdTexture && !s_skipHd && s_hdOverlay && s_hdMapInfo && drawThings && !lightView
+        && g_drawPool.getCurrentType() == DrawPoolType::MAP && g_drawPool.getOpacity() >= 1.f && !g_drawPool.shaderNeedFramebuffer()) {
+        const auto& info = *s_hdMapInfo;
+        const float mapScale = g_drawPool.getScaleFactor();
         const int hdTile = g_gameConfig.getSpriteSize();
         const Point hdOffset = (m_size.toPoint() - Point(1)) * hdTile + m_displacement;
-        const Rect hdScreenRect(dest - hdOffset * g_drawPool.getScaleFactor(), Size(m_size.width() * hdTile, m_size.height() * hdTile) * g_drawPool.getScaleFactor());
-        if (drawThings) {
-            const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
-            const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
-            const Rect hdTextureRect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight());
-            const auto& hdColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
-            if (g_drawPool.shaderNeedFramebuffer())
-                drawWithFrameBuffer(m_hdTexture, hdScreenRect, hdTextureRect, hdColor);
-            else
-                g_drawPool.addTexturedRect(hdScreenRect, m_hdTexture, hdTextureRect, hdColor);
-        } else {
-            g_drawPool.resetOnlyOnceParameters();
-        }
-        if (lightView && hasLight())
-            lightView->addLightSource(hdScreenRect.center(), m_light);
+        const Point mapTopLeft = dest - hdOffset * mapScale;
+        const Point mapBottomRight = mapTopLeft + Point(m_size.width() * hdTile, m_size.height() * hdTile) * mapScale;
+        const auto toScreen = [&info](const Point& mapPoint) {
+            Point p = mapPoint - info.drawOffset;
+            p.x *= info.horizontalStretchFactor;
+            p.y *= info.verticalStretchFactor;
+            return p + info.rect.topLeft();
+        };
+        const Point screenTopLeft = toScreen(mapTopLeft);
+        const Point screenBottomRight = toScreen(mapBottomRight);
+        const Rect hdScreenRect(screenTopLeft, Size(screenBottomRight.x - screenTopLeft.x, screenBottomRight.y - screenTopLeft.y));
+
+        const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
+        const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
+        const Rect hdTextureRect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight());
+        const auto& hdColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
+
+        g_drawPool.resetOnlyOnceParameters();
+        g_drawPool.select(DrawPoolType::CREATURE_INFORMATION);
+        g_drawPool.scale(1.f);
+        g_drawPool.setDrawOrder(DrawOrder::FIRST);
+        g_drawPool.setClipRect(info.rect, true);
+        g_drawPool.addTexturedRect(hdScreenRect, m_hdTexture, hdTextureRect, hdColor);
+        g_drawPool.resetDrawOrder();
+        g_drawPool.select(DrawPoolType::MAP);
         return;
     }
 
@@ -1009,13 +1024,6 @@ void ThingType::loadTexture(const int animationPhase)
         m_opaque = !fullImage->hasTransparentPixel();
 
     textureData.source = std::make_shared<Texture>(fullImage, true, false);
-    // Soul Eater: Antialiasing draws the map at 2x (so HD items show their detail); smooth sampling keeps
-    // loose items/effects/missiles looking like a 1x map. Outfits stay exact (colour masks), and floors, borders,
-    // walls, top tiles and multi-tile things stay exact too: they touch their tile edges, and smoothing there
-    // pulls in the neighbouring frame and shows thin lines/cuts between tiles.
-    const bool seTileEdgeThing = m_category == ThingCategoryItem && (isGround() || isGroundBorder() || isOnBottom() || isOnTop() || isFullGround() || m_size.area() > 1);
-    if (m_category != ThingCategoryCreature && !seTileEdgeThing)
-        textureData.source->setSmooth(true);
     textureData.source->allowAtlasCache();
 }
 
