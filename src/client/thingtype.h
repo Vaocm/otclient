@@ -203,6 +203,9 @@ public:
     void drawHd(const Rect& dest, int animationPhase, const Color& color);
     // set while drawing inventory/backpack slots: they are 32x32 on screen, so the crisp 32x32 sprite looks better there
     static inline thread_local bool s_skipHd{ false };
+    // Soul Eater: true while Antialiasing is selected (soft sprites + HD pictures on the 2x map); Smooth Retro and
+    // Disabled keep the original look. MapView::setAntiAliasingMode changes it and reloads the sprite textures.
+    static inline bool s_smoothSprites{ true };
 
     std::string getName() { return m_name; }
     std::string getDescription() { return m_description; }
