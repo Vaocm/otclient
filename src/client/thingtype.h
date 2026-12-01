@@ -201,6 +201,8 @@ public:
     void setHdTexture(const TexturePtr& texture, uint8_t frames) { m_hdTexture = texture; m_hdFrames = frames > 0 ? frames : 1; }
     bool hasHdTexture() const { return m_hdTexture != nullptr; }
     void drawHd(const Rect& dest, int animationPhase, const Color& color);
+    // set while drawing inventory/backpack slots: they are 32x32 on screen, so the crisp 32x32 sprite looks better there
+    static inline thread_local bool s_skipHd{ false };
 
     std::string getName() { return m_name; }
     std::string getDescription() { return m_description; }
