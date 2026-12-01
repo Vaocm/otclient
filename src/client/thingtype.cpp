@@ -776,42 +776,25 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
     if (m_null || m_animationPhases == 0)
         return;
 
-    // Soul Eater HD items: the map keeps its normal look; while it is drawn, the top item of an uncovered tile and
-    // flying missiles are drawn as their HD picture on top of the map at full screen resolution (same layer as the
-    // creature names, below the light so night still darkens them). Slots, covered tiles and lights use the normal sprite.
-    if (m_hdTexture && !s_skipHd && s_hdOverlay && s_hdMapInfo && drawThings && !lightView
-        && g_drawPool.getCurrentType() == DrawPoolType::MAP && g_drawPool.getOpacity() >= 1.f && !g_drawPool.shaderNeedFramebuffer()) {
-        const auto& info = *s_hdMapInfo;
-        const float mapScale = g_drawPool.getScaleFactor();
+    // Soul Eater HD items: draw the high resolution picture over the thing's whole tile area
+    if (m_hdTexture && !s_skipHd) {
         const int hdTile = g_gameConfig.getSpriteSize();
         const Point hdOffset = (m_size.toPoint() - Point(1)) * hdTile + m_displacement;
-        const Point mapTopLeft = dest - hdOffset * mapScale;
-        const Point mapBottomRight = mapTopLeft + Point(m_size.width() * hdTile, m_size.height() * hdTile) * mapScale;
-        const auto toScreen = [&info](const Point& mapPoint) {
-            Point p = mapPoint - info.drawOffset;
-            p.x *= info.horizontalStretchFactor;
-            p.y *= info.verticalStretchFactor;
-            return p + info.rect.topLeft();
-        };
-        const Point screenTopLeft = toScreen(mapTopLeft);
-        const Point screenBottomRight = toScreen(mapBottomRight);
-        const Rect hdScreenRect(screenTopLeft, Size(screenBottomRight.x - screenTopLeft.x, screenBottomRight.y - screenTopLeft.y));
-
-        const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
-        const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
-        const Rect hdTextureRect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight());
-        const auto& hdColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
-
-        g_drawPool.resetOnlyOnceParameters();
-        g_drawPool.select(DrawPoolType::CREATURE_INFORMATION);
-        g_drawPool.scale(1.f);
-        g_drawPool.setDrawOrder(DrawOrder::FIRST);
-        g_drawPool.setClipRect(info.rect, true);
-        g_drawPool.addTexturedRect(hdScreenRect, m_hdTexture, hdTextureRect, hdColor);
-        g_drawPool.resetDrawOrder();
-        g_drawPool.select(DrawPoolType::MAP);
-        if (m_category == ThingCategoryItem)
-            s_hdMapRects.emplace_back(mapTopLeft, Size(mapBottomRight.x - mapTopLeft.x, mapBottomRight.y - mapTopLeft.y));
+        const Rect hdScreenRect(dest - hdOffset * g_drawPool.getScaleFactor(), Size(m_size.width() * hdTile, m_size.height() * hdTile) * g_drawPool.getScaleFactor());
+        if (drawThings) {
+            const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
+            const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
+            const Rect hdTextureRect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight());
+            const auto& hdColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
+            if (g_drawPool.shaderNeedFramebuffer())
+                drawWithFrameBuffer(m_hdTexture, hdScreenRect, hdTextureRect, hdColor);
+            else
+                g_drawPool.addTexturedRect(hdScreenRect, m_hdTexture, hdTextureRect, hdColor);
+        } else {
+            g_drawPool.resetOnlyOnceParameters();
+        }
+        if (lightView && hasLight())
+            lightView->addLightSource(hdScreenRect.center(), m_light);
         return;
     }
 
@@ -921,7 +904,12 @@ void ThingType::loadTexture(const int animationPhase)
     const bool useCustomImage = animationPhase == 0 && !m_customImage.empty();
     const int indexSize = textureLayers * m_numPatternX * m_numPatternY * m_numPatternZ;
     const auto& textureSize = getBestTextureDimension(m_size.width(), m_size.height(), indexSize);
-    const auto& fullImage = useCustomImage ? Image::load(m_customImage) : std::make_shared<Image>(textureSize * g_gameConfig.getSpriteSize());
+    // Soul Eater: every frame gets a 1 px border repeating its own edge pixels, so smooth sampling on the 2x map never
+    // pulls in the neighbouring frame of the sheet (that showed thin lines/cuts between floor tiles)
+    const int frameGutter = useCustomImage ? 0 : 1;
+    const int frameColumns = textureSize.width() / m_size.width();
+    const Size frameCell(m_size.width() * g_gameConfig.getSpriteSize() + frameGutter * 2, m_size.height() * g_gameConfig.getSpriteSize() + frameGutter * 2);
+    const auto& fullImage = useCustomImage ? Image::load(m_customImage) : std::make_shared<Image>(Size(frameColumns * frameCell.width(), textureSize.height() / m_size.height() * frameCell.height()));
     const bool protobufSupported = g_game.isUsingProtobuf();
 
     static Color maskColors[] = { Color::red, Color::green, Color::blue, Color::yellow };
@@ -934,8 +922,8 @@ void ThingType::loadTexture(const int animationPhase)
                     const bool spriteMask = m_category == ThingCategoryCreature && l > 0;
                     const int frameIndex = getTextureIndex(l % textureLayers, x, y, z);
 
-                    const auto& framePos = Point(frameIndex % (textureSize.width() / m_size.width()) * m_size.width(),
-                        frameIndex / (textureSize.width() / m_size.width()) * m_size.height()) * g_gameConfig.getSpriteSize();
+                    const auto& framePos = Point(frameIndex % frameColumns * frameCell.width() + frameGutter,
+                        frameIndex / frameColumns * frameCell.height() + frameGutter);
 
                     if (!useCustomImage) {
                         if (protobufSupported) {
@@ -997,6 +985,19 @@ void ThingType::loadTexture(const int animationPhase)
                         }
                     }
 
+                    if (frameGutter > 0) {
+                        const int frameWidth = m_size.width() * g_gameConfig.getSpriteSize();
+                        const int frameHeight = m_size.height() * g_gameConfig.getSpriteSize();
+                        for (int fx = 0; fx < frameWidth; ++fx) {
+                            fullImage->setPixel(framePos.x + fx, framePos.y - 1, fullImage->getPixel(framePos.x + fx, framePos.y));
+                            fullImage->setPixel(framePos.x + fx, framePos.y + frameHeight, fullImage->getPixel(framePos.x + fx, framePos.y + frameHeight - 1));
+                        }
+                        for (int fy = -1; fy <= frameHeight; ++fy) {
+                            fullImage->setPixel(framePos.x - 1, framePos.y + fy, fullImage->getPixel(framePos.x, framePos.y + fy));
+                            fullImage->setPixel(framePos.x + frameWidth, framePos.y + fy, fullImage->getPixel(framePos.x + frameWidth - 1, framePos.y + fy));
+                        }
+                    }
+
                     auto& posData = textureData.pos[frameIndex];
                     posData.rects = { framePos + Point(m_size.width(), m_size.height()) * g_gameConfig.getSpriteSize() - Point(1), framePos };
                     for (int fx = framePos.x; fx < framePos.x + m_size.width() * g_gameConfig.getSpriteSize(); ++fx) {
@@ -1026,6 +1027,11 @@ void ThingType::loadTexture(const int animationPhase)
         m_opaque = !fullImage->hasTransparentPixel();
 
     textureData.source = std::make_shared<Texture>(fullImage, true, false);
+    // Soul Eater: Antialiasing draws the map at 2x (so HD items show their detail); smooth sampling keeps normal
+    // sprites looking soft like before. Outfits stay sharp because their colour masks need exact pixels. The 1 px
+    // frame borders above keep floors, borders and walls free of lines between tiles.
+    if (m_category != ThingCategoryCreature)
+        textureData.source->setSmooth(true);
     textureData.source->allowAtlasCache();
 }
 
