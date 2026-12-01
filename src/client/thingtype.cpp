@@ -907,6 +907,12 @@ void ThingType::loadTexture(const int animationPhase)
     // Soul Eater: every frame gets a 1 px border repeating its own edge pixels, so smooth sampling on the 2x map never
     // pulls in the neighbouring frame of the sheet (that showed thin lines/cuts between floor tiles)
     const int frameGutter = useCustomImage ? 0 : 1;
+    // Soul Eater: floors and wall/mountain pieces are drawn edge to edge (also along diagonal cuts inside the picture);
+    // with Antialiasing their solid area grows 1 px into its transparent neighbours, so smooth sampling cannot leave
+    // thin see-through seams where two pieces meet
+    const bool seGrowEdges = s_smoothSprites && frameGutter > 0 && m_category == ThingCategoryItem && (isGround() || isFullGround() || isOnBottom());
+    static constexpr int seNeighbourX[8] = { -1, 1, 0, 0, -1, 1, -1, 1 };
+    static constexpr int seNeighbourY[8] = { 0, 0, -1, 1, -1, -1, 1, 1 };
     const int frameColumns = textureSize.width() / m_size.width();
     const Size frameCell(m_size.width() * g_gameConfig.getSpriteSize() + frameGutter * 2, m_size.height() * g_gameConfig.getSpriteSize() + frameGutter * 2);
     const auto& fullImage = useCustomImage ? Image::load(m_customImage) : std::make_shared<Image>(Size(frameColumns * frameCell.width(), textureSize.height() / m_size.height() * frameCell.height()));
@@ -980,6 +986,28 @@ void ThingType::loadTexture(const int animationPhase)
 
                                     const Point& spritePos = Point(m_size.width() - w - 1, m_size.height() - h - 1) * g_gameConfig.getSpriteSize();
                                     fullImage->blit(framePos + spritePos, spriteImage);
+                                }
+                            }
+                        }
+                    }
+
+                    if (seGrowEdges) {
+                        const int frameWidth = m_size.width() * g_gameConfig.getSpriteSize();
+                        const int frameHeight = m_size.height() * g_gameConfig.getSpriteSize();
+                        std::vector<uint8_t> solid(static_cast<size_t>(frameWidth) * frameHeight);
+                        for (int fy = 0; fy < frameHeight; ++fy)
+                            for (int fx = 0; fx < frameWidth; ++fx)
+                                solid[fy * frameWidth + fx] = fullImage->getPixel(framePos.x + fx, framePos.y + fy)[3] == 0xFF ? 1 : 0;
+                        for (int fy = 0; fy < frameHeight; ++fy) {
+                            for (int fx = 0; fx < frameWidth; ++fx) {
+                                if (fullImage->getPixel(framePos.x + fx, framePos.y + fy)[3] != 0x00)
+                                    continue;
+                                for (int n = 0; n < 8; ++n) {
+                                    const int nx = fx + seNeighbourX[n], ny = fy + seNeighbourY[n];
+                                    if (nx < 0 || ny < 0 || nx >= frameWidth || ny >= frameHeight || !solid[ny * frameWidth + nx])
+                                        continue;
+                                    fullImage->setPixel(framePos.x + fx, framePos.y + fy, fullImage->getPixel(framePos.x + nx, framePos.y + ny));
+                                    break;
                                 }
                             }
                         }
