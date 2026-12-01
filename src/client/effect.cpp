@@ -88,7 +88,11 @@ void Effect::draw(const Point& dest, const bool drawThings, LightView* lightView
     if (!thingType || thingType->isNull() || thingType->getAnimationPhases() == 0)
         return;
 
-    if (g_drawPool.getCurrentType() == DrawPoolType::MAP) {
+    // Soul Eater HD items: remember where this effect was drawn on the map, MapView draws it again over HD item pictures
+    if (drawThings && ThingType::s_hdMapInfo && g_drawPool.getCurrentType() == DrawPoolType::MAP)
+        ThingType::s_hdRepaint.emplace_back(static_self_cast<Effect>(), dest);
+
+    if (g_drawPool.getCurrentType() == DrawPoolType::MAP || ThingType::s_hdRepainting) {
         if (drawThings) {
             float alpha = g_client.getEffectAlpha(m_source);
             if (alpha < 1.f)
