@@ -33,6 +33,8 @@
 #include "missile.h"
 #include "tile.h"
 #include "item.h"
+#include "thingtype.h"
+#include "thingtypemanager.h"
 #include <framework/input/mouse.h>
 #include "framework/core/asyncdispatcher.h"
 #include "framework/core/eventdispatcher.h"
@@ -497,8 +499,9 @@ void MapView::updateRect(const Rect& rect) {
 
 void MapView::updateGeometry(const Size& visibleDimension)
 {
-    // Soul Eater: Antialiasing and Smooth Retro draw the map at 2x so HD item pictures keep their detail
-    float scaleFactor = m_antiAliasingMode == Otc::ANTIALIASING_DISABLED ? 1.f : 2.f;
+    // Soul Eater: Antialiasing draws the map at 2x so HD item pictures keep their detail; Smooth Retro and Disabled
+    // keep the original 1x map (Smooth Retro now looks like the original Antialiasing)
+    float scaleFactor = m_antiAliasingMode == Otc::ANTIALIASING_ENABLED ? 2.f : 1.f;
 
     auto maxAwareRange = std::max<size_t>(visibleDimension.width(), visibleDimension.height());
 
@@ -747,6 +750,19 @@ void MapView::setAntiAliasingMode(const Otc::AntialiasingMode mode)
 
     g_mainDispatcher.addEvent([=, this] {
         m_pool->getFrameBuffer()->setSmooth(mode != Otc::ANTIALIASING_DISABLED);
+
+        // Soul Eater: soft sprites and HD pictures only with Antialiasing; when that changes, unload the loaded sprite
+        // textures (like the garbage collector does) so they are rebuilt with the new setting when next drawn
+        const bool smoothSprites = mode == Otc::ANTIALIASING_ENABLED;
+        if (ThingType::s_smoothSprites != smoothSprites) {
+            ThingType::s_smoothSprites = smoothSprites;
+            for (int category = ThingCategoryItem; category < ThingLastCategory; ++category) {
+                for (const auto& type : g_things.getThingTypes(static_cast<ThingCategory>(category))) {
+                    if (type && type->hasTexture())
+                        type->unload();
+                }
+            }
+        }
     });
 
     updateGeometry(m_visibleDimension);
