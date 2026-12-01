@@ -69,6 +69,7 @@ enum DrawOrder : uint8_t
 {
     FIRST,  // GROUND
     SECOND, // BORDER
+    GROUND_EFFECT, // Soul Eater: ground auras attached to creatures - above flat floor items (SECOND), below creatures (THIRD)
     THIRD,  // BOTTOM & TOP
     FOURTH, // TOP ~ TOP
     FIFTH,  // ABOVE ALL - MISSILE
