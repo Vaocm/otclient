@@ -33,6 +33,7 @@
 #include "missile.h"
 #include "tile.h"
 #include "item.h"
+#include "thingtype.h"
 #include <framework/input/mouse.h>
 #include "framework/core/asyncdispatcher.h"
 #include "framework/core/eventdispatcher.h"
@@ -137,6 +138,10 @@ void MapView::drawFloor()
         if (fadeLevel < .99f)
             g_drawPool.setOpacity(fadeLevel);
 
+        // Soul Eater HD items: lets ThingType draw HD pictures over the map at screen resolution (see ThingType::draw);
+        // not on the floors below the camera, the camera floor covers them
+        ThingType::s_hdMapInfo = z <= cameraPosition.z ? &m_posInfo : nullptr;
+
         Position _camera = cameraPosition;
         const bool alwaysTransparent = m_floorViewMode == Otc::ALWAYS_WITH_TRANSPARENCY && z < m_cachedFirstVisibleFloor && _camera.coveredUp(cameraPosition.z - z);
 
@@ -189,8 +194,10 @@ void MapView::drawFloor()
             walking_tiles.clear();
         }
 
+        ThingType::s_hdOverlay = true; // flying missiles are never covered by anything
         for (const auto& missile : g_map.getFloorMissiles(z))
             missile->draw(transformPositionTo2D(missile->getPosition()), true);
+        ThingType::s_hdOverlay = false;
 
         if (m_shadowFloorIntensity > 0 && z == cameraPosition.z + 1) {
             g_drawPool.setOpacity(m_shadowFloorIntensity, true);
@@ -204,6 +211,8 @@ void MapView::drawFloor()
 
         g_drawPool.flush();
     }
+
+    ThingType::s_hdMapInfo = nullptr;
 
     if (m_posInfo.rect.contains(g_window.getMousePosition() * g_window.getDisplayDensity())) {
         if (m_crosshairTexture && m_mousePosition.isValid()) {
@@ -497,8 +506,7 @@ void MapView::updateRect(const Rect& rect) {
 
 void MapView::updateGeometry(const Size& visibleDimension)
 {
-    // Soul Eater: Antialiasing and Smooth Retro draw the map at 2x so HD item pictures keep their detail
-    float scaleFactor = m_antiAliasingMode == Otc::ANTIALIASING_DISABLED ? 1.f : 2.f;
+    float scaleFactor = m_antiAliasingMode == Otc::ANTIALIASING_SMOOTH_RETRO ? 2.f : 1.f;
 
     auto maxAwareRange = std::max<size_t>(visibleDimension.width(), visibleDimension.height());
 
