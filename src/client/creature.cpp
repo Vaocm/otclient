@@ -85,6 +85,10 @@ void Creature::draw(const Point& dest, const bool drawThings, LightView* /*light
         return;
 
     if (drawThings) {
+        // Soul Eater HD items: remember where this creature was drawn on the map, MapView draws it again over HD item pictures
+        if (ThingType::s_hdMapInfo && g_drawPool.getCurrentType() == DrawPoolType::MAP)
+            ThingType::s_hdRepaint.emplace_back(static_self_cast<Creature>(), dest);
+
         if (m_showTimedSquare) {
             g_drawPool.addBoundingRect(Rect(dest + (m_walkOffset - getDisplacement() + 2) * g_drawPool.getScaleFactor(), Size(28 * g_drawPool.getScaleFactor())), m_timedSquareColor, std::max<int>(static_cast<int>(2 * g_drawPool.getScaleFactor()), 1));
         }
@@ -247,6 +251,10 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
     if (isScaled)
         g_drawPool.scale(g_app.getCreatureInformationScale());
 
+    // Soul Eater HD items: HD item pictures and the creatures drawn again over them use FIRST, so bars use SECOND
+    // and names/icons THIRD (names stay above bars, as before)
+    g_drawPool.setDrawOrder(DrawOrder::SECOND);
+
     if ((drawFlags & Otc::DrawBars) && (g_game.getClientVersion() >= 1100 ? !isNpc() : true)) {
         g_drawPool.addFilledRect(backgroundRect, Color::black);
         g_drawPool.addFilledRect(healthRect, fillColor);
@@ -309,7 +317,7 @@ void Creature::drawInformation(const MapPosInfo& mapRect, const Point& dest, con
         }
     }
 
-    g_drawPool.setDrawOrder(DrawOrder::SECOND);
+    g_drawPool.setDrawOrder(DrawOrder::THIRD);
 
     if (drawFlags & Otc::DrawNames) {
         PainterShaderProgramPtr nameProgram;
