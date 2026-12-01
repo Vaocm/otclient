@@ -194,6 +194,55 @@ void MapView::drawFloor()
             walking_tiles.clear();
         }
 
+        // Soul Eater HD items: creatures and effects that overlap an HD item picture are drawn again on top of it (in their
+        // drawing order), through a smooth framebuffer at map resolution scaled like the map itself, so they keep their
+        // normal look and the HD item stays HD
+        if (!ThingType::s_hdMapRects.empty()) {
+            const float mapScale = m_pool->getScaleFactor();
+            const int hdTile = g_gameConfig.getSpriteSize();
+            const auto toScreen = [this](const Point& mapPoint) {
+                Point p = mapPoint - m_posInfo.drawOffset;
+                p.x *= m_posInfo.horizontalStretchFactor;
+                p.y *= m_posInfo.verticalStretchFactor;
+                return p + m_posInfo.rect.topLeft();
+            };
+            ThingType::s_hdRepainting = true;
+            for (const auto& [hdThing, hdDest] : ThingType::s_hdRepaint) {
+                Point base = hdDest;
+                if (hdThing->isCreature())
+                    base += hdThing->static_self_cast<Creature>()->getWalkOffset() * mapScale;
+                const Rect area(base - Point(hdTile * 3) * mapScale, Size(hdTile * 4, hdTile * 4) * mapScale);
+                bool overlaps = false;
+                for (const auto& hdRect : ThingType::s_hdMapRects) {
+                    if (hdRect.left() < area.right() && area.left() < hdRect.right() && hdRect.top() < area.bottom() && area.top() < hdRect.bottom()) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (!overlaps)
+                    continue;
+
+                const Point screenTopLeft = toScreen(area.topLeft());
+                const Point screenBottomRight = toScreen(area.topLeft() + Point(area.width(), area.height()));
+
+                g_drawPool.select(DrawPoolType::CREATURE_INFORMATION);
+                g_drawPool.scale(1.f);
+                g_drawPool.setDrawOrder(DrawOrder::FIRST);
+                g_drawPool.setClipRect(m_posInfo.rect);
+                g_drawPool.bindFrameBuffer(area.size());
+                g_drawPool.setScaleFactor(mapScale);
+                hdThing->draw(hdDest - area.topLeft(), true);
+                g_drawPool.setScaleFactor(1.f);
+                g_drawPool.releaseFrameBuffer(Rect(screenTopLeft, Size(screenBottomRight.x - screenTopLeft.x, screenBottomRight.y - screenTopLeft.y)));
+                g_drawPool.resetClipRect();
+                g_drawPool.resetDrawOrder();
+                g_drawPool.select(DrawPoolType::MAP);
+            }
+            ThingType::s_hdRepainting = false;
+        }
+        ThingType::s_hdMapRects.clear();
+        ThingType::s_hdRepaint.clear();
+
         ThingType::s_hdOverlay = true; // flying missiles are never covered by anything
         for (const auto& missile : g_map.getFloorMissiles(z))
             missile->draw(transformPositionTo2D(missile->getPosition()), true);
@@ -213,6 +262,8 @@ void MapView::drawFloor()
     }
 
     ThingType::s_hdMapInfo = nullptr;
+    ThingType::s_hdMapRects.clear();
+    ThingType::s_hdRepaint.clear();
 
     if (m_posInfo.rect.contains(g_window.getMousePosition() * g_window.getDisplayDensity())) {
         if (m_crosshairTexture && m_mousePosition.isValid()) {
