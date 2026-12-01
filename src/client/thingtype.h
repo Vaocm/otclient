@@ -197,6 +197,10 @@ public:
     int getExactHeight();
     const TexturePtr& getTexture(int animationPhase);
 
+    // Soul Eater HD items: a higher resolution picture drawn in the thing's normal tile area (same size on screen)
+    void setHdTexture(const TexturePtr& texture, uint8_t frames) { m_hdTexture = texture; m_hdFrames = frames > 0 ? frames : 1; }
+    bool hasHdTexture() const { return m_hdTexture != nullptr; }
+
     std::string getName() { return m_name; }
     std::string getDescription() { return m_description; }
 
@@ -266,6 +270,9 @@ private:
     Light m_light;
 
     float m_opacity{ 1.f };
+
+    TexturePtr m_hdTexture;
+    uint8_t m_hdFrames{ 1 };
 
     std::string m_customImage;
 
