@@ -810,6 +810,8 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
         g_drawPool.addTexturedRect(hdScreenRect, m_hdTexture, hdTextureRect, hdColor);
         g_drawPool.resetDrawOrder();
         g_drawPool.select(DrawPoolType::MAP);
+        if (m_category == ThingCategoryItem)
+            s_hdMapRects.emplace_back(mapTopLeft, Size(mapBottomRight.x - mapTopLeft.x, mapBottomRight.y - mapTopLeft.y));
         return;
     }
 
