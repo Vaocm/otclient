@@ -1010,8 +1010,11 @@ void ThingType::loadTexture(const int animationPhase)
 
     textureData.source = std::make_shared<Texture>(fullImage, true, false);
     // Soul Eater: Antialiasing draws the map at 2x (so HD items show their detail); smooth sampling keeps
-    // normal sprites looking like a 1x map. Outfits stay sharp because their colour masks need exact pixels.
-    if (m_category != ThingCategoryCreature)
+    // loose items/effects/missiles looking like a 1x map. Outfits stay exact (colour masks), and floors, borders,
+    // walls, top tiles and multi-tile things stay exact too: they touch their tile edges, and smoothing there
+    // pulls in the neighbouring frame and shows thin lines/cuts between tiles.
+    const bool seTileEdgeThing = m_category == ThingCategoryItem && (isGround() || isGroundBorder() || isOnBottom() || isOnTop() || isFullGround() || m_size.area() > 1);
+    if (m_category != ThingCategoryCreature && !seTileEdgeThing)
         textureData.source->setSmooth(true);
     textureData.source->allowAtlasCache();
 }
