@@ -50,18 +50,15 @@ void UIItem::drawSelf(const DrawPoolType drawPane)
             m_item->setId(m_itemId);
         }
 
-        // Soul Eater HD items: draw the HD picture directly at the slot's real size (no 32x32 buffer in between)
-        const auto& hdType = g_things.getThingType(m_item->getClientId(), ThingCategoryItem);
-        if (hdType && hdType->hasHdTexture()) {
-            hdType->drawHd(getPaddingRect(), m_item->calculateAnimationPhase(), m_color);
-        } else {
-            const int exactSize = std::max<int>(g_gameConfig.getSpriteSize(), m_item->getExactSize());
+        // Soul Eater HD items: slots are only 32x32 on screen, so items use their crisp 32x32 sprite here (HD stays on the map)
+        const int exactSize = std::max<int>(g_gameConfig.getSpriteSize(), m_item->getExactSize());
 
-            g_drawPool.bindFrameBuffer(exactSize);
-            m_item->setColor(m_color);
-            m_item->draw(Point(exactSize - g_gameConfig.getSpriteSize()) + m_item->getDisplacement());
-            g_drawPool.releaseFrameBuffer(getPaddingRect(), m_flipDirection);
-        }
+        g_drawPool.bindFrameBuffer(exactSize);
+        m_item->setColor(m_color);
+        ThingType::s_skipHd = true;
+        m_item->draw(Point(exactSize - g_gameConfig.getSpriteSize()) + m_item->getDisplacement());
+        ThingType::s_skipHd = false;
+        g_drawPool.releaseFrameBuffer(getPaddingRect(), m_flipDirection);
 
         const auto itemCountFont = g_gameConfig.getItemCountFont();
         const auto& countFont = itemCountFont ? itemCountFont : m_font;
