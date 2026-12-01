@@ -31,6 +31,7 @@
 #include "framework/core/asyncdispatcher.h"
 #include "framework/core/filestream.h"
 #include "framework/graphics/drawpoolmanager.h"
+#include "framework/graphics/texture.h"
 #include "framework/graphics/image.h"
 #include "framework/otml/otmlnode.h"
 #include <framework/core/graphicalapplication.h>
@@ -774,6 +775,28 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
 
     if (m_null || m_animationPhases == 0)
         return;
+
+    // Soul Eater HD items: draw the high resolution picture over the thing's whole tile area
+    if (m_hdTexture) {
+        const int hdTile = g_gameConfig.getSpriteSize();
+        const Point hdOffset = (m_size.toPoint() - Point(1)) * hdTile + m_displacement;
+        const Rect hdScreenRect(dest - hdOffset * g_drawPool.getScaleFactor(), Size(m_size.width() * hdTile, m_size.height() * hdTile) * g_drawPool.getScaleFactor());
+        if (drawThings) {
+            const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
+            const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
+            const Rect hdTextureRect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight());
+            const auto& hdColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
+            if (g_drawPool.shaderNeedFramebuffer())
+                drawWithFrameBuffer(m_hdTexture, hdScreenRect, hdTextureRect, hdColor);
+            else
+                g_drawPool.addTexturedRect(hdScreenRect, m_hdTexture, hdTextureRect, hdColor);
+        } else {
+            g_drawPool.resetOnlyOnceParameters();
+        }
+        if (lightView && hasLight())
+            lightView->addLightSource(hdScreenRect.center(), m_light);
+        return;
+    }
 
     // outfits like 126 and 127 don't have animation
     // this line fixes a bug that makes them disappear while moving
