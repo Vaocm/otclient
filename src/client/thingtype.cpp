@@ -999,6 +999,10 @@ void ThingType::loadTexture(const int animationPhase)
         m_opaque = !fullImage->hasTransparentPixel();
 
     textureData.source = std::make_shared<Texture>(fullImage, true, false);
+    // Soul Eater: Antialiasing draws the map at 2x (so HD items show their detail); smooth sampling keeps
+    // normal sprites looking like a 1x map. Outfits stay sharp because their colour masks need exact pixels.
+    if (m_category != ThingCategoryCreature)
+        textureData.source->setSmooth(true);
     textureData.source->allowAtlasCache();
 }
 
