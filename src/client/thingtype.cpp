@@ -777,7 +777,7 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
         return;
 
     // Soul Eater HD items: draw the high resolution picture over the thing's whole tile area
-    if (m_hdTexture) {
+    if (m_hdTexture && !s_skipHd) {
         const int hdTile = g_gameConfig.getSpriteSize();
         const Point hdOffset = (m_size.toPoint() - Point(1)) * hdTile + m_displacement;
         const Rect hdScreenRect(dest - hdOffset * g_drawPool.getScaleFactor(), Size(m_size.width() * hdTile, m_size.height() * hdTile) * g_drawPool.getScaleFactor());
