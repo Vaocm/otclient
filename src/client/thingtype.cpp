@@ -841,6 +841,16 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
     }
 }
 
+// Soul Eater HD items: draw the HD picture straight into a screen rect (inventory/backpack slots)
+void ThingType::drawHd(const Rect& dest, const int animationPhase, const Color& color)
+{
+    if (!m_hdTexture)
+        return;
+    const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
+    const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
+    g_drawPool.addTexturedRect(dest, m_hdTexture, Rect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight()), color);
+}
+
 const TexturePtr& ThingType::getTexture(const int animationPhase)
 {
     if (m_null) return m_textureNull;
