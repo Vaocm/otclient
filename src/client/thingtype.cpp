@@ -776,8 +776,8 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
     if (m_null || m_animationPhases == 0)
         return;
 
-    // Soul Eater HD items: draw the high resolution picture over the thing's whole tile area
-    if (m_hdTexture && !s_skipHd) {
+    // Soul Eater HD items: draw the high resolution picture over the thing's whole tile area (Antialiasing only)
+    if (m_hdTexture && !s_skipHd && s_smoothSprites) {
         const int hdTile = g_gameConfig.getSpriteSize();
         const Point hdOffset = (m_size.toPoint() - Point(1)) * hdTile + m_displacement;
         const Rect hdScreenRect(dest - hdOffset * g_drawPool.getScaleFactor(), Size(m_size.width() * hdTile, m_size.height() * hdTile) * g_drawPool.getScaleFactor());
@@ -1044,8 +1044,9 @@ void ThingType::loadTexture(const int animationPhase)
     textureData.source = std::make_shared<Texture>(fullImage, true, false);
     // Soul Eater: Antialiasing draws the map at 2x (so HD items show their detail); smooth sampling keeps normal
     // sprites looking soft like before. Outfits stay sharp because their colour masks need exact pixels. The 1 px
-    // frame borders above keep floors, borders and walls free of lines between tiles.
-    if (m_category != ThingCategoryCreature)
+    // frame borders above keep floors, borders and walls free of lines between tiles. Smooth Retro and Disabled
+    // keep the original sharp sprites (s_smoothSprites).
+    if (s_smoothSprites && m_category != ThingCategoryCreature)
         textureData.source->setSmooth(true);
     textureData.source->allowAtlasCache();
 }
