@@ -227,6 +227,8 @@ private:
 
         TexturePtr source;
         std::vector<Pos> pos;
+        // Soul Eater: 2 when source is the soft 2x copy used for floors/walls/mountains (rects stay in sprite pixels)
+        uint8_t scale{ 1 };
     };
 
     uint32_t getSpriteIndex(int w, int h, int l, int x, int y, int z, int a) const;
