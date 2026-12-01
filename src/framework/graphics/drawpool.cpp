@@ -45,6 +45,11 @@ DrawPool* DrawPool::create(const DrawPoolType type)
     } else {
         pool->m_alwaysGroupDrawings = true; // CREATURE_INFORMATION & TEXT
         pool->setFPS(500);
+
+        // Soul Eater HD items: creatures/effects drawn again over HD item pictures go through this smooth framebuffer,
+        // so they are scaled exactly like the antialiased map and keep their normal look
+        if (type == DrawPoolType::CREATURE_INFORMATION)
+            pool->m_temporaryFramebuffers.emplace_back(std::make_shared<FrameBuffer>());
     }
 
     pool->m_type = type;
