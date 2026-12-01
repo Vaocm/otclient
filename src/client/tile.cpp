@@ -44,7 +44,15 @@ void updateElevation(const ThingPtr& thing, uint8_t& drawElevation) {
         drawElevation = std::min<uint8_t>(drawElevation + thing->getElevation(), g_gameConfig.getTileMaxElevation());
 }
 
-void drawThing(const ThingPtr& thing, const Point& dest, const int flags, uint8_t& drawElevation, LightView* lightView = nullptr)
+// Soul Eater: a flat floor item (lying corpse, splash, or a one-tile item without elevation, like a vial) does not stand up
+// out of its tile, so it can be drawn in the border layer (DrawOrder::SECOND), before every creature. Ground auras attached
+// to creatures use DrawOrder::GROUND_EFFECT, so they end up above these items and below every creature.
+static bool isFlatFloorItem(const ThingPtr& thing)
+{
+    return thing->isItem() && (thing->isLyingCorpse() || thing->isSplash() || (thing->isSingleDimension() && !thing->hasElevation()));
+}
+
+void drawThing(const ThingPtr& thing, const Point& dest, const int flags, uint8_t& drawElevation, LightView* lightView = nullptr, const bool flatFloorItem = false)
 {
     const auto& newDest = dest - drawElevation * g_drawPool.getScaleFactor();
 
@@ -57,6 +65,8 @@ void drawThing(const ThingPtr& thing, const Point& dest, const int flags, uint8_
             g_drawPool.setDrawOrder(DrawOrder::SECOND);
         else if (thing->isEffect() && g_app.isDrawingEffectsOnTop())
             g_drawPool.setDrawOrder(DrawOrder::FOURTH);
+        else if (flatFloorItem)
+            g_drawPool.setDrawOrder(DrawOrder::SECOND);
         else
             g_drawPool.setDrawOrder(DrawOrder::THIRD);
 
@@ -123,9 +133,13 @@ void Tile::draw(const MapPosInfo& mapRect, const Point& dest, const int flags, L
     drawAttachedEffect(dest, dest, lightView, false);
 
     if (hasCommonItem()) {
+        // Soul Eater: items are drawn from the bottom of the stack up; only the flat ones lying straight on the floor
+        // (nothing raised or tall under them) go to the border layer, so an item on a table or a box stays on top of it
+        bool onFloor = true;
         for (auto& item : std::ranges::reverse_view(m_things)) {
             if (!item->isCommon()) continue;
-            drawThing(item, dest, flags, drawElevation);
+            onFloor = onFloor && drawElevation == 0 && isFlatFloorItem(item);
+            drawThing(item, dest, flags, drawElevation, nullptr, onFloor);
         }
     }
 
