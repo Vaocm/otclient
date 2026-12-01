@@ -139,14 +139,9 @@ void Tile::draw(const MapPosInfo& mapRect, const Point& dest, const int flags, L
         bool onFloor = true;
 
         // Soul Eater HD items: only the top item of the stack can be drawn as its HD picture over the map, and only
-        // while no creature, effect or top item is on this tile or could overlap it from the tiles to the right/below
-        const auto seHasCreature = [](const TilePtr& t) { return t && (t->hasCreatures() || !t->m_walkingCreatures.empty()); };
+        // while no top item is on this tile (creatures and effects are drawn again on top of it, see MapView::drawFloor)
         const auto seIsDrawn = [](const TilePtr& t) { return t && t->isDrawable(); };
-        const bool hdFree = ThingType::s_hdMapInfo && !hasCreatures() && m_walkingCreatures.empty() && !hasTopItem()
-            && !(m_effects && !m_effects->empty())
-            && !seHasCreature(g_map.getTile(m_position.translated(1, 0, 0)))
-            && !seHasCreature(g_map.getTile(m_position.translated(0, 1, 0)))
-            && !seHasCreature(g_map.getTile(m_position.translated(1, 1, 0)))
+        const bool hdFree = ThingType::s_hdMapInfo && !hasTopItem()
             // the floors above draw one tile up-left, so their diagonal tiles (roofs, walls) would cover this one
             && !(m_position.z > 0 && seIsDrawn(g_map.getTile(m_position.translated(1, 1, -1))))
             && !(m_position.z > 1 && seIsDrawn(g_map.getTile(m_position.translated(2, 2, -2))));
