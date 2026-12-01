@@ -200,6 +200,7 @@ public:
     // Soul Eater HD items: a higher resolution picture drawn in the thing's normal tile area (same size on screen)
     void setHdTexture(const TexturePtr& texture, uint8_t frames) { m_hdTexture = texture; m_hdFrames = frames > 0 ? frames : 1; }
     bool hasHdTexture() const { return m_hdTexture != nullptr; }
+    void drawHd(const Rect& dest, int animationPhase, const Color& color);
 
     std::string getName() { return m_name; }
     std::string getDescription() { return m_description; }
