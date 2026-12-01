@@ -203,15 +203,6 @@ public:
     void drawHd(const Rect& dest, int animationPhase, const Color& color);
     // set while drawing inventory/backpack slots: they are 32x32 on screen, so the crisp 32x32 sprite looks better there
     static inline thread_local bool s_skipHd{ false };
-    // set by MapView/Tile while the map is drawn: HD pictures are drawn over the map at full screen resolution,
-    // so the map itself keeps its normal look (see ThingType::draw)
-    static inline thread_local const MapPosInfo* s_hdMapInfo{ nullptr };
-    static inline thread_local bool s_hdOverlay{ false };
-    // HD item pictures drawn on the current floor (map coordinates) and the creatures/effects drawn on it, in drawing
-    // order: the ones that overlap an HD picture are drawn again on top of it (see MapView::drawFloor)
-    static inline thread_local std::vector<Rect> s_hdMapRects;
-    static inline thread_local std::vector<std::pair<ThingPtr, Point>> s_hdRepaint;
-    static inline thread_local bool s_hdRepainting{ false };
 
     std::string getName() { return m_name; }
     std::string getDescription() { return m_description; }
