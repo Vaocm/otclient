@@ -86,6 +86,10 @@ public:
     bool isDatLoaded() { return m_datLoaded; }
     bool isValidDatId(const uint16_t id, const ThingCategory category) const { return category < ThingLastCategory && id >= 1 && id < m_thingTypes[category].size(); }
 
+    // Soul Eater HD items: higher resolution pictures for chosen items/missiles (frames = horizontal strip)
+    void setHdTexture(ThingCategory category, uint16_t id, const std::string& file, uint8_t frames);
+    void clearHdTextures();
+
 private:
     const nlohmann::json& getCatalogContent(const std::string& file);
     void clearCatalogContent();
@@ -106,6 +110,14 @@ private:
     std::unique_ptr<nlohmann::json> m_catalogContent;
     ThingTypeList m_proficiencyThingsCache;
     bool m_proficiencyThingsCacheDirty{ true };
+
+    struct HdTextureInfo
+    {
+        std::string file;
+        uint8_t frames{ 1 };
+    };
+    std::map<uint32_t, HdTextureInfo> m_hdTextures;
+    void applyHdTexture(ThingCategory category, uint16_t id, const HdTextureInfo& info);
 
 #ifdef FRAMEWORK_EDITOR
     ItemTypePtr m_nullItemType;
