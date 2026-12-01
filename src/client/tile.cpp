@@ -29,7 +29,6 @@
 #include "game.h"
 #include "gameconfig.h"
 #include "item.h"
-#include "thingtype.h"
 #include "map.h"
 #include "mapview.h"
 #include "thing.h"
@@ -137,28 +136,11 @@ void Tile::draw(const MapPosInfo& mapRect, const Point& dest, const int flags, L
         // Soul Eater: items are drawn from the bottom of the stack up; only the flat ones lying straight on the floor
         // (nothing raised or tall under them) go to the border layer, so an item on a table or a box stays on top of it
         bool onFloor = true;
-
-        // Soul Eater HD items: only the top item of the stack can be drawn as its HD picture over the map, and only
-        // while no top item is on this tile (creatures and effects are drawn again on top of it, see MapView::drawFloor)
-        const auto seIsDrawn = [](const TilePtr& t) { return t && t->isDrawable(); };
-        const bool hdFree = ThingType::s_hdMapInfo && !hasTopItem()
-            // the floors above draw one tile up-left, so their diagonal tiles (roofs, walls) would cover this one
-            && !(m_position.z > 0 && seIsDrawn(g_map.getTile(m_position.translated(1, 1, -1))))
-            && !(m_position.z > 1 && seIsDrawn(g_map.getTile(m_position.translated(2, 2, -2))));
-        ThingPtr hdTopItem;
-        if (hdFree) {
-            for (const auto& thing : m_things) {
-                if (thing->isCommon()) { hdTopItem = thing; break; }
-            }
-        }
-
         for (auto& item : std::ranges::reverse_view(m_things)) {
             if (!item->isCommon()) continue;
             onFloor = onFloor && drawElevation == 0 && isFlatFloorItem(item);
-            ThingType::s_hdOverlay = hdFree && item == hdTopItem;
             drawThing(item, dest, flags, drawElevation, nullptr, onFloor);
         }
-        ThingType::s_hdOverlay = false;
     }
 
     // after we render 2x2 lying corpses, we must redraw previous creatures/ontop above them
