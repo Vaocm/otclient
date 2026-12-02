@@ -120,13 +120,17 @@ void Tile::draw(const MapPosInfo& mapRect, const Point& dest, const int flags, L
         g_drawPool.resetDrawOrder();
     }
 
+    // Soul Eater: blood pools are bottom items, so they go to the border layer too (under the corpse); any other bottom item
+    // (like a carpet) stays in the normal layer and keeps everything above it on this tile there as well
+    bool onFloor = true;
     for (const auto& thing : m_things) {
         if (thing->isGround() || thing->isGroundBorder())
             continue;
         if (!thing->isOnBottom())
             break;
 
-        drawThing(thing, dest, flags, drawElevation);
+        onFloor = onFloor && drawElevation == 0 && thing->isSplash();
+        drawThing(thing, dest, flags, drawElevation, nullptr, onFloor);
     }
 
 
@@ -135,7 +139,6 @@ void Tile::draw(const MapPosInfo& mapRect, const Point& dest, const int flags, L
     if (hasCommonItem()) {
         // Soul Eater: items are drawn from the bottom of the stack up; only the flat ones lying straight on the floor
         // (nothing raised or tall under them) go to the border layer, so an item on a table or a box stays on top of it
-        bool onFloor = true;
         for (auto& item : std::ranges::reverse_view(m_things)) {
             if (!item->isCommon()) continue;
             onFloor = onFloor && drawElevation == 0 && isFlatFloorItem(item);
