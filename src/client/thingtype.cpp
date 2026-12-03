@@ -823,15 +823,14 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
 
     const Rect screenRect(dest + (textureOffset - m_displacement - (m_size.toPoint() - Point(1)) * g_gameConfig.getSpriteSize()) * g_drawPool.getScaleFactor(), textureRect.size() * g_drawPool.getScaleFactor());
     // Soul Eater: floors/walls/mountains may use a 2x texture (see loadTexture); the rects stay in sprite pixels
-    const Rect sampleRect = textureData.scale == 1 ? textureRect : Rect(textureRect.topLeft() * textureData.scale, textureRect.size() * textureData.scale);
 
     if (drawThings && texture) {
         const auto& newColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
 
         if (g_drawPool.shaderNeedFramebuffer())
-            drawWithFrameBuffer(texture, screenRect, sampleRect, newColor);
+            drawWithFrameBuffer(texture, screenRect, textureRect, newColor);
         else
-            g_drawPool.addTexturedRect(screenRect, texture, sampleRect, newColor);
+            g_drawPool.addTexturedRect(screenRect, texture, textureRect, newColor);
     } else {
         // Reset any pending onlyOnce state when not drawing things
         // to prevent stale opacity/shader from affecting subsequent draws
@@ -888,51 +887,6 @@ const TexturePtr& ThingType::getTexture(const int animationPhase)
     return m_textureNull;
 }
 
-namespace {
-    // Soul Eater: 2x copy of a sprite sheet. Alpha comes from the nearest pixel (edges stay exactly as drawn); colour is
-    // blended from the solid neighbours like smooth sampling would, without colour from transparent pixels
-    ImagePtr seUpscaleImage(const ImagePtr& src)
-    {
-        const int w = src->getWidth();
-        const int h = src->getHeight();
-        const auto out = std::make_shared<Image>(Size(w * 2, h * 2));
-        for (int y2 = 0; y2 < h * 2; ++y2) {
-            for (int x2 = 0; x2 < w * 2; ++x2) {
-                const uint8_t* nearest = src->getPixel(x2 / 2, y2 / 2);
-                if (nearest[3] == 0)
-                    continue;
-                // sample point in the source: x2 = 2i -> i - 0.25, x2 = 2i + 1 -> i + 0.25
-                const int i0 = (x2 % 2 == 0) ? x2 / 2 - 1 : x2 / 2;
-                const int j0 = (y2 % 2 == 0) ? y2 / 2 - 1 : y2 / 2;
-                const float fx = (x2 % 2 == 0) ? 0.75f : 0.25f;
-                const float fy = (y2 % 2 == 0) ? 0.75f : 0.25f;
-                float sum = 0.f, r = 0.f, g = 0.f, b = 0.f;
-                for (int n = 0; n < 4; ++n) {
-                    const int xi = std::min<int>(std::max<int>(i0 + (n & 1), 0), w - 1);
-                    const int yj = std::min<int>(std::max<int>(j0 + (n >> 1), 0), h - 1);
-                    const uint8_t* p = src->getPixel(xi, yj);
-                    if (p[3] == 0)
-                        continue;
-                    const float weight = ((n & 1) ? fx : 1.f - fx) * ((n >> 1) ? fy : 1.f - fy);
-                    sum += weight;
-                    r += weight * p[0];
-                    g += weight * p[1];
-                    b += weight * p[2];
-                }
-                uint8_t pixel[4] = { nearest[0], nearest[1], nearest[2], nearest[3] };
-                if (sum > 0.f) {
-                    pixel[0] = static_cast<uint8_t>(std::min<float>(255.f, r / sum + 0.5f));
-                    pixel[1] = static_cast<uint8_t>(std::min<float>(255.f, g / sum + 0.5f));
-                    pixel[2] = static_cast<uint8_t>(std::min<float>(255.f, b / sum + 0.5f));
-                }
-                out->setPixel(x2, y2, pixel);
-            }
-        }
-        out->setTransparentPixel(src->hasTransparentPixel());
-        return out;
-    }
-}
-
 void ThingType::loadTexture(const int animationPhase)
 {
     auto& textureData = m_textureData[animationPhase];
@@ -954,10 +908,6 @@ void ThingType::loadTexture(const int animationPhase)
     // Soul Eater: every frame gets a 1 px border repeating its own edge pixels, so smooth sampling on the 2x map never
     // pulls in the neighbouring frame of the sheet (that showed thin lines/cuts between floor tiles)
     const int frameGutter = useCustomImage ? 0 : 1;
-    // Soul Eater: floors, walls and mountains are made of pieces that overlap along cuts inside the picture; with
-    // Antialiasing they get a 2x texture with soft colours but the original hard edges (see seUpscaleImage), drawn
-    // 1:1 on the 2x map, so overlapping pieces never blend into thin lines
-    const bool seUpscale = s_smoothSprites && frameGutter > 0 && m_category == ThingCategoryItem && (isGround() || isFullGround() || isOnBottom());
     const int frameColumns = textureSize.width() / m_size.width();
     const Size frameCell(m_size.width() * g_gameConfig.getSpriteSize() + frameGutter * 2, m_size.height() * g_gameConfig.getSpriteSize() + frameGutter * 2);
     const auto& fullImage = useCustomImage ? Image::load(m_customImage) : std::make_shared<Image>(Size(frameColumns * frameCell.width(), textureSize.height() / m_size.height() * frameCell.height()));
@@ -1092,19 +1042,9 @@ void ThingType::loadTexture(const int animationPhase)
     if (m_opaque == -1)
         m_opaque = !fullImage->hasTransparentPixel();
 
-    if (seUpscale) {
-        // Soul Eater: floors, walls and mountains: 2x copy, soft colours with the original hard edges, drawn 1:1
-        textureData.source = std::make_shared<Texture>(seUpscaleImage(fullImage), true, false);
-        textureData.scale = 2;
-    } else {
-        textureData.source = std::make_shared<Texture>(fullImage, true, false);
-        textureData.scale = 1;
-        // Soul Eater: Antialiasing draws the map at 2x (so HD items show their detail); smooth sampling keeps normal
-        // sprites looking soft like before. Outfits stay sharp because their colour masks need exact pixels. Smooth
-        // Retro and Disabled keep the original sharp sprites (s_smoothSprites).
-        if (s_smoothSprites && m_category != ThingCategoryCreature)
-            textureData.source->setSmooth(true);
-    }
+    // Soul Eater: sprites are never smoothed one by one; with Antialiasing the finished 2x map picture is smoothed by the
+    // map shader (modules/game_shaders/shaders/fragment/soul_eater_hd.frag), which keeps HD pictures sharp
+    textureData.source = std::make_shared<Texture>(fullImage, true, false);
     textureData.source->allowAtlasCache();
 }
 
