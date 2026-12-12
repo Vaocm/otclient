@@ -79,6 +79,7 @@ void Client::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_things", "loadAppearances", &ThingTypeManager::loadAppearances, &g_things);
     g_lua.bindSingletonFunction("g_things", "setHdTexture", &ThingTypeManager::setHdTexture, &g_things);
     g_lua.bindSingletonFunction("g_things", "clearHdTextures", &ThingTypeManager::clearHdTextures, &g_things);
+    g_lua.bindSingletonFunction("g_things", "isHdDirectional", &ThingTypeManager::isHdDirectional, &g_things);
     g_lua.bindSingletonFunction("g_things", "loadStaticData", &ThingTypeManager::loadStaticData, &g_things);
     g_lua.bindSingletonFunction("g_things", "resolveProficienciesFile", &ThingTypeManager::resolveProficienciesFile, &g_things);
     g_lua.bindSingletonFunction("g_things", "loadDat", &ThingTypeManager::loadDat, &g_things);
