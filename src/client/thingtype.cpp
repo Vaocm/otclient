@@ -784,7 +784,11 @@ void ThingType::draw(const Point& dest, const int layer, const int xPattern, con
         if (drawThings) {
             const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
             const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
-            const Rect hdTextureRect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight());
+            // Soul Eater: pictures taller than one frame hold one row per direction (xPattern: N, E, S, W)
+            const int hdRows = std::max<int>(1, m_hdTexture->getHeight() / std::max<int>(1, hdFrameWidth));
+            const int hdFrameHeight = m_hdTexture->getHeight() / hdRows;
+            const int hdRow = hdRows > 1 ? std::max<int>(0, xPattern) % hdRows : 0;
+            const Rect hdTextureRect(hdFrameWidth * hdFrame, hdFrameHeight * hdRow, hdFrameWidth, hdFrameHeight);
             const auto& hdColor = m_opacity < 1.0f ? Color(color, m_opacity) : color;
             if (g_drawPool.shaderNeedFramebuffer())
                 drawWithFrameBuffer(m_hdTexture, hdScreenRect, hdTextureRect, hdColor);
@@ -849,7 +853,8 @@ void ThingType::drawHd(const Rect& dest, const int animationPhase, const Color& 
         return;
     const int hdFrameWidth = m_hdTexture->getWidth() / m_hdFrames;
     const int hdFrame = (animationPhase < 0 ? 0 : animationPhase) % m_hdFrames;
-    g_drawPool.addTexturedRect(dest, m_hdTexture, Rect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight()), color);
+    const int hdRows = std::max<int>(1, m_hdTexture->getHeight() / std::max<int>(1, hdFrameWidth));
+    g_drawPool.addTexturedRect(dest, m_hdTexture, Rect(hdFrameWidth * hdFrame, 0, hdFrameWidth, m_hdTexture->getHeight() / hdRows), color);
 }
 
 const TexturePtr& ThingType::getTexture(const int animationPhase)
