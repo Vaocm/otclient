@@ -89,6 +89,7 @@ public:
     // Soul Eater HD items: higher resolution pictures for chosen items/missiles (frames = horizontal strip)
     void setHdTexture(ThingCategory category, uint16_t id, const std::string& file, uint8_t frames);
     void clearHdTextures();
+    bool isHdDirectional() { return true; } // Soul Eater: HD pictures may hold one row per direction
 
 private:
     const nlohmann::json& getCatalogContent(const std::string& file);
