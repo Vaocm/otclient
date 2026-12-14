@@ -3,7 +3,7 @@ name: Soul Eater Android client (test)
 # Test-only Android APK with the Soul Eater game files.
 # Does not publish a release: the APK is a workflow artifact (kept 14 days).
 # Does not change anything the Windows or Mac builds use.
-# Starts when this file is changed on wide-margin (nothing else starts it), or by hand.
+# Starts when this file or android/souleater-mobile changes on wide-margin, or by hand.
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
       - wide-margin
     paths:
       - ".github/workflows/soul-eater-android.yml"
+      - "android/souleater-mobile/**"
   workflow_dispatch:
     inputs:
       client_url:
@@ -172,6 +173,14 @@ jobs:
           INIT=$(find "$RUNNER_TEMP/extracted" -name init.lua -not -path '*/modules/*' | head -1)
           test -n "$INIT" || { echo "init.lua not found in archive"; exit 1; }
           echo "CLIENT_DIR=$(dirname "$INIT")" >> "$GITHUB_ENV"
+
+      - name: Add phone-only files (never in the PC client)
+        run: |
+          set -euo pipefail
+          if [ -d android/souleater-mobile ]; then
+            cp -R android/souleater-mobile/. "$CLIENT_DIR"/
+            find android/souleater-mobile -type f
+          fi
 
       - name: Pack Soul Eater game files into data.zip
         run: |
