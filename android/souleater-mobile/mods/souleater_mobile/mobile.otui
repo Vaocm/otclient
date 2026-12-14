@@ -4,31 +4,13 @@ UIWidget
   phantom: true
   focusable: false
 
-  Button
-    id: menuButton
-    text: Menu
-    size: 96 40
-    anchors.top: parent.top
-    anchors.horizontalCenter: parent.horizontalCenter
-    margin-top: 4
-    visible: false
-
-  Button
-    id: bagButton
-    text: Bag
-    size: 96 40
-    anchors.top: menuButton.top
-    anchors.left: menuButton.right
-    margin-left: 8
-    visible: false
-
   UIWidget
     id: panel
-    size: 526 190
+    size: 526 250
     anchors.centerIn: parent
     background-color: #000000dd
     border-width: 1
-    border-color: #c0a060
+    border-color: #ffffffaa
     padding: 10
     phantom: false
     visible: false
