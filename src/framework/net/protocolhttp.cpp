@@ -32,6 +32,10 @@
 #else
 #include <fmt/format.h>
 #include <ixwebsocket/IXNetSystem.h>
+#ifdef ANDROID
+#include <ixwebsocket/IXSocketTLSOptions.h>
+#include "framework/core/resourcemanager.h"
+#endif
 #endif
 #include <utility>
 #include <vector>
@@ -618,6 +622,13 @@ void Http::init()
     // if a request came in after Http::terminate() reset the pointer.
     if (!g_ixHttpClient) {
         g_ixHttpClient = std::make_shared<ix::HttpClient>(true);
+#ifdef ANDROID
+        // Soul Eater: Android has no system CA list for OpenSSL, so https failed with
+        // "certificate verify failed". Use the cacert.pem that ships with the game files.
+        ix::SocketTLSOptions tlsOptions;
+        tlsOptions.caFile = g_resources.getBaseDir() + "/game_data/cacert.pem";
+        g_ixHttpClient->setTLSOptions(tlsOptions);
+#endif
     }
     m_working.store(true);
 }
