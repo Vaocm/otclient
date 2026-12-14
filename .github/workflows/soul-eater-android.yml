@@ -1,10 +1,16 @@
 name: Soul Eater Android client (test)
 
 # Test-only Android APK with the Soul Eater game files.
-# Manual run only. Does not publish a release: the APK is a workflow artifact (kept 14 days).
+# Does not publish a release: the APK is a workflow artifact (kept 14 days).
 # Does not change anything the Windows or Mac builds use.
+# Starts when this file is changed on wide-margin (nothing else starts it), or by hand.
 
 on:
+  push:
+    branches:
+      - wide-margin
+    paths:
+      - ".github/workflows/soul-eater-android.yml"
   workflow_dispatch:
     inputs:
       client_url:
