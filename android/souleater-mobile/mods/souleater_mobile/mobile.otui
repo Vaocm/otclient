@@ -1,0 +1,30 @@
+UIWidget
+  id: seMobileRoot
+  anchors.fill: parent
+  phantom: true
+  focusable: false
+
+  Button
+    id: menuButton
+    text: Menu
+    size: 96 40
+    anchors.top: parent.top
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 4
+    visible: false
+
+  UIWidget
+    id: panel
+    size: 526 190
+    anchors.centerIn: parent
+    background-color: #000000dd
+    border-width: 1
+    border-color: #c0a060
+    padding: 10
+    phantom: false
+    visible: false
+    layout:
+      type: grid
+      cell-size: 120 50
+      cell-spacing: 6
+      num-columns: 4
