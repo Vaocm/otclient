@@ -1,0 +1,10 @@
+Module
+  name: souleater_mobile
+  description: Soul Eater phone menu (Android build only, never in the PC client)
+  author: Soul Eater
+  sandboxed: true
+  autoload: true
+  autoload-priority: 1100
+  scripts: [ mobile ]
+  @onLoad: init()
+  @onUnload: terminate()
