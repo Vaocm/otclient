@@ -1,0 +1,222 @@
+name: Soul Eater Android client (test)
+
+# Test-only Android APK with the Soul Eater game files.
+# Manual run only. Does not publish a release: the APK is a workflow artifact (kept 14 days).
+# Does not change anything the Windows or Mac builds use.
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_url:
+        description: "Windows client archive to take the game files from"
+        required: false
+        default: "https://soul-eater.com/client-files/SoulEater-Client.rar"
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "17"
+  NDK_VERSION: "29.0.13599879"
+  CMAKE_VERSION: "3.22.1"
+  COMPILE_SDK: "36"
+  BUILD_TOOLS_VERSION: "36.0.0"
+  CI_ANDROID_ABIS: "arm64-v8a"
+  LUAJIT_COMMIT: "d0e88930ddde28ff662503f9f20facf34f7265aa"
+  VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+  VCPKG_FEATURE_FLAGS: versions,binarycaching
+
+concurrency:
+  group: souleater-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Android test APK (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/**/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install host build packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl g++-multilib gcc-multilib git make \
+            ninja-build pkg-config python3 unzip zip unar
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root" || { echo "::error::ANDROID_SDK_ROOT or ANDROID_HOME must be set."; exit 1; }
+          sdkmanager --sdk_root="$sdk_root" --install \
+            "platforms;android-${COMPILE_SDK}" \
+            "build-tools;${BUILD_TOOLS_VERSION}" \
+            "ndk;${NDK_VERSION}" \
+            "cmake;${CMAKE_VERSION}"
+          ndk_dir="$sdk_root/ndk/${NDK_VERSION}"
+          if [[ ! -d "$ndk_dir" ]]; then
+            ndk_dir="$(find "$sdk_root/ndk" -maxdepth 1 -type d -name "${NDK_VERSION}*" | sort | head -n 1)"
+          fi
+          test -n "$ndk_dir" -a -d "$ndk_dir" || { echo "::error::NDK ${NDK_VERSION} was not installed."; exit 1; }
+          {
+            echo "ANDROID_HOME=$sdk_root"
+            echo "ANDROID_SDK_ROOT=$sdk_root"
+            echo "ANDROID_NDK_HOME=$ndk_dir"
+            echo "ANDROID_NDK_ROOT=$ndk_dir"
+          } >> "$GITHUB_ENV"
+
+      - name: Read vcpkg baseline
+        id: vcpkg
+        run: |
+          set -euo pipefail
+          baseline="$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')"
+          echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg checkout
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_ROOT }}
+          key: vcpkg-souleater-android-${{ steps.vcpkg.outputs.baseline }}
+
+      - name: Bootstrap vcpkg
+        run: |
+          set -euo pipefail
+          if [[ ! -d "${VCPKG_ROOT}/.git" ]]; then
+            git clone https://github.com/microsoft/vcpkg.git "${VCPKG_ROOT}"
+          fi
+          git -C "${VCPKG_ROOT}" fetch --depth 1 origin "${{ steps.vcpkg.outputs.baseline }}"
+          git -C "${VCPKG_ROOT}" checkout "${{ steps.vcpkg.outputs.baseline }}"
+          "${VCPKG_ROOT}/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Cache vcpkg built packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-bin-souleater-android-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-bin-souleater-android-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-bin-souleater-android-
+
+      - name: Cache LuaJIT Android libraries
+        id: luajit-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            luajit-src
+            android/app/libs
+          key: luajit-souleater-android-${{ env.CI_ANDROID_ABIS }}-ndk-${{ env.NDK_VERSION }}-${{ env.LUAJIT_COMMIT }}-${{ hashFiles('build_luajit_android.sh') }}
+
+      - name: Fetch LuaJIT source
+        if: steps.luajit-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone https://github.com/LuaJIT/LuaJIT.git luajit-src
+          git -C luajit-src checkout "${LUAJIT_COMMIT}"
+
+      - name: Build LuaJIT for Android
+        if: steps.luajit-cache.outputs.cache-hit != 'true'
+        env:
+          OTCLIENT_ANDROID_ABIS: ${{ env.CI_ANDROID_ABIS }}
+        run: |
+          set -euo pipefail
+          chmod +x build_luajit_android.sh
+          ./build_luajit_android.sh
+
+      - name: Download Soul Eater game files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/extracted"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/dl/client.rar" "${{ inputs.client_url || 'https://soul-eater.com/client-files/SoulEater-Client.rar' }}"
+          ls -l "$RUNNER_TEMP/dl"
+          unar -q -o "$RUNNER_TEMP/extracted" "$RUNNER_TEMP/dl/client.rar"
+          rm -f "$RUNNER_TEMP/dl/client.rar"
+          INIT=$(find "$RUNNER_TEMP/extracted" -name init.lua -not -path '*/modules/*' | head -1)
+          test -n "$INIT" || { echo "init.lua not found in archive"; exit 1; }
+          echo "CLIENT_DIR=$(dirname "$INIT")" >> "$GITHUB_ENV"
+
+      - name: Pack Soul Eater game files into data.zip
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+
+          src = Path(os.environ['CLIENT_DIR'])
+          out = Path('android/app/src/main/assets/data.zip')
+          skip_ext = {'.exe', '.dll', '.log', '.pdb'}
+
+          files = sorted(p for p in src.rglob('*') if p.is_file() and p.suffix.lower() not in skip_ext)
+          for need in ('data', 'modules', 'init.lua'):
+              if not (src / need).exists():
+                  raise SystemExit(f'Missing in game files: {need}')
+          # init.lua last: the phone only unpacks again while init.lua is missing,
+          # so an unpack that was cut off half way is redone on the next start.
+          files.sort(key=lambda p: p.relative_to(src).as_posix() == 'init.lua')
+
+          with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+              for p in files:
+                  z.write(p, p.relative_to(src).as_posix())
+          print(f'{len(files)} files, data.zip = {out.stat().st_size // (1024*1024)} MB')
+          PY
+          rm -rf "$RUNNER_TEMP/extracted"
+          df -h /
+
+      - name: Soul Eater app name (test build only)
+        run: |
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Soul Eater (test)</string>#' \
+            android/app/src/main/res/values/strings.xml
+          cat android/app/src/main/res/values/strings.xml
+
+      - name: Build APK
+        working-directory: android
+        env:
+          OTCLIENT_ANDROID_ABIS: ${{ env.CI_ANDROID_ABIS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          APK=$(find android/app/build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -1)
+          test -n "$APK" || { echo "No APK was built"; exit 1; }
+          cp "$APK" package/SoulEater-Android-test.apk
+          ls -l package
+
+      - name: Upload APK (test only, not published)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoulEater-Android-test
+          path: package/SoulEater-Android-test.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
