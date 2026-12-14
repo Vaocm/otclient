@@ -13,6 +13,15 @@ UIWidget
     margin-top: 4
     visible: false
 
+  Button
+    id: bagButton
+    text: Bag
+    size: 96 40
+    anchors.top: menuButton.top
+    anchors.left: menuButton.right
+    margin-left: 8
+    visible: false
+
   UIWidget
     id: panel
     size: 526 190
