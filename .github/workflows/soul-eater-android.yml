@@ -161,7 +161,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/extracted"
           curl -fL --retry 3 -o "$RUNNER_TEMP/dl/client.rar" "${{ inputs.client_url || 'https://soul-eater.com/client-files/SoulEater-Client.rar' }}"
           ls -l "$RUNNER_TEMP/dl"
-          unar -q -o "$RUNNER_TEMP/extracted" "$RUNNER_TEMP/dl/client.rar"
+          # Ubuntu's unar cannot read all of our RAR files; the official unrar can
+          sudo apt-get install -y unrar || true
+          if command -v unrar >/dev/null; then
+            unrar x -o+ -idq "$RUNNER_TEMP/dl/client.rar" "$RUNNER_TEMP/extracted/"
+          else
+            unar -q -o "$RUNNER_TEMP/extracted" "$RUNNER_TEMP/dl/client.rar"
+          fi
           rm -f "$RUNNER_TEMP/dl/client.rar"
           INIT=$(find "$RUNNER_TEMP/extracted" -name init.lua -not -path '*/modules/*' | head -1)
           test -n "$INIT" || { echo "init.lua not found in archive"; exit 1; }
