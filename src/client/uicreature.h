@@ -39,6 +39,10 @@ public:
     void setCreatureSize(const uint8_t size) { setSize(m_creatureSize = size); }
 
     void setCenter(const bool v) { m_center = v; }
+
+    // Soul Eater: size of the creature picture in tiles (2 = normal); bigger shows big wings whole, around the creature
+    void setFrameTiles(const uint8_t tiles) { m_frameTiles = std::clamp<uint8_t>(tiles, 2, 8); }
+    uint8_t getFrameTiles() { return m_frameTiles; }
     bool isCentered() { return m_center; }
 
     void setShader(std::string_view name) override;
@@ -58,4 +62,5 @@ protected:
     Otc::Direction m_direction{ Otc::South };
     Outfit m_outfit;
     bool m_center{ true };
+    uint8_t m_frameTiles{ 2 };
 };
