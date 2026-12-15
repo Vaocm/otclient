@@ -931,6 +931,12 @@ void Client::registerLuaFunctions()
     g_lua.bindClassMemberFunction<AttachedEffect>("setDirection", &AttachedEffect::setDirection);
     g_lua.bindClassMemberFunction<AttachedEffect>("getDirection", &AttachedEffect::getDirection);
     g_lua.bindClassMemberFunction<AttachedEffect>("move", &AttachedEffect::move);
+    // Soul Eater: big wings
+    g_lua.bindClassMemberFunction<AttachedEffect>("setDirTexture", &AttachedEffect::setDirTexture);
+    g_lua.bindClassMemberFunction<AttachedEffect>("hasDirTextures", &AttachedEffect::hasDirTextures);
+    g_lua.bindClassMemberFunction<AttachedEffect>("setMountDirOffset", &AttachedEffect::setMountDirOffset);
+    g_lua.bindClassMemberFunction<AttachedEffect>("setOwnerFly", &AttachedEffect::setOwnerFly);
+    g_lua.bindClassMemberFunction<AttachedEffect>("setDrawOverWalls", &AttachedEffect::setDrawOverWalls);
 
     g_lua.registerClass<Paperdoll>();
     g_lua.bindClassMemberFunction<Paperdoll>("clone", &Paperdoll::clone);
@@ -1179,6 +1185,8 @@ void Client::registerLuaFunctions()
     g_lua.bindClassMemberFunction<UICreature>("setDirection", &UICreature::setDirection);
     g_lua.bindClassMemberFunction<UICreature>("setCenter", &UICreature::setCenter);
     g_lua.bindClassMemberFunction<UICreature>("isCentered", &UICreature::isCentered);
+    g_lua.bindClassMemberFunction<UICreature>("setFrameTiles", &UICreature::setFrameTiles);
+    g_lua.bindClassMemberFunction<UICreature>("getFrameTiles", &UICreature::getFrameTiles);
 
     g_lua.registerClass<UIMap, UIWidget>();
     g_lua.bindClassStaticFunction<UIMap>("create", [] { return std::make_shared<UIMap>(); });
