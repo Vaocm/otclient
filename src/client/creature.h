@@ -48,7 +48,7 @@ public:
     void onDisappear() override;
 
     void draw(const Point& dest, bool drawThings = true, LightView* lightView = nullptr) override;
-    void draw(const Rect& destRect, uint8_t size, bool center = false);
+    void draw(const Rect& destRect, uint8_t size, bool center = false, uint8_t frameTiles = 2);
     void drawLight(const Point& dest, LightView* lightView) override;
 
     void internalDraw(Point dest, const Color& color = Color::white);
@@ -251,6 +251,10 @@ private:
     void updateWalkAnimation();
 
     uint16_t getCurrentAnimationPhase(bool mount = false);
+
+    // Soul Eater: the floating of an attached effect (wings) while not mounted, or nullptr
+    Bounce* getEffectFlyBounce();
+    bool hasDrawOverWallsEffect() const;
 
     struct CachedStep
     {
