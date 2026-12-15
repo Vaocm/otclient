@@ -103,12 +103,21 @@ void Creature::draw(const Point& dest, const bool drawThings, LightView* /*light
             _dest -= ((Point(g_gameConfig.getSpriteSize()) + getDisplacement()) / 2) * (g_drawPool.getScaleFactor() - oldScaleFactor);
         }
 
+        // Soul Eater: big wings reach into the tiles around; draw this creature after their walls so they do not cut the wings
+        const bool overWalls = g_drawPool.getCurrentType() == DrawPoolType::MAP && hasDrawOverWallsEffect();
+        const auto lastDrawOrder = g_drawPool.getDrawOrder();
+        if (overWalls)
+            g_drawPool.setDrawOrder(DrawOrder::FOURTH);
+
         internalDraw(_dest);
 
         if (isMarked())
             internalDraw(_dest, getMarkedColor());
         else if (isHighlighted())
             internalDraw(_dest, getHighlightColor());
+
+        if (overWalls)
+            g_drawPool.setDrawOrder(lastDrawOrder);
 
         g_drawPool.setScaleFactor(oldScaleFactor);
     }
@@ -139,7 +148,7 @@ void Creature::drawLight(const Point& dest, LightView* lightView) {
         paperdoll->drawLight(dest, m_outfit.hasMount(), lightView);
 }
 
-void Creature::draw(const Rect& destRect, const uint8_t size, const bool center)
+void Creature::draw(const Rect& destRect, const uint8_t size, const bool center, const uint8_t frameTiles)
 {
     if (!canDraw())
         return;
@@ -148,7 +157,9 @@ void Creature::draw(const Rect& destRect, const uint8_t size, const bool center)
     const int nativeSize = g_gameConfig.isUseCropSizeForUIDraw()
         ? getExactSize(0, 0, 0)
         : std::max<int>(getRealSize(), getExactSize());
-    const int tileCount = 2;
+    // Soul Eater: windows may give the creature a bigger picture (frameTiles), so big wings are not cut; the creature
+    // keeps its size and place, the picture just grows around it
+    const int tileCount = std::clamp<int>(frameTiles, 2, 8);
     const int fbSize = tileCount * baseSprite;
 
     g_drawPool.bindFrameBuffer(fbSize); {
@@ -163,6 +174,10 @@ void Creature::draw(const Rect& destRect, const uint8_t size, const bool center)
 
     Rect out = destRect;
     if (size > 0) out = Rect(destRect.topLeft(), Size(size, size));
+    if (tileCount > 2) {
+        const Size bigSize(out.width() * tileCount / 2, out.height() * tileCount / 2);
+        out = Rect(out.topLeft() - Point((bigSize.width() - out.width()) / 2, (bigSize.height() - out.height()) / 2), bigSize);
+    }
     g_drawPool.releaseFrameBuffer(out);
 }
 
@@ -388,6 +403,10 @@ void Creature::internalDraw(Point dest, const Color& color)
         const auto minHeight = m_bounce.minHeight * g_drawPool.getScaleFactor();
         const auto height = m_bounce.height * g_drawPool.getScaleFactor();
         dest -= minHeight + (height - std::abs(height - static_cast<int>(m_bounce.timer.ticksElapsed() / (m_bounce.speed / 100.f)) % static_cast<int>(height * 2)));
+    } else if (const auto* fly = getEffectFlyBounce()) {
+        const auto minHeight = fly->minHeight * g_drawPool.getScaleFactor();
+        const auto height = fly->height * g_drawPool.getScaleFactor();
+        dest -= minHeight + (height - std::abs(height - static_cast<int>(fly->timer.ticksElapsed() / (fly->speed / 100.f)) % static_cast<int>(height * 2)));
     }
 
     const bool replaceColorShader = color != Color::white;
@@ -947,6 +966,10 @@ void Creature::setOutfit(const Outfit& outfit, bool fireEvent)
         m_numPatternZ = std::min<int>(1, getNumPatternZ() - 1);
     }
 
+    // Soul Eater: attached effects with mount offsets (wings) switch them by themselves
+    for (const auto& effect : getAttachedEffects())
+        effect->setOwnerMounted(m_outfit.hasMount());
+
     if ((g_game.getFeature(Otc::GameWingsAurasEffectsShader))) {
         m_outfit.setWing(0);
         m_outfit.setAura(0);
@@ -1244,7 +1267,31 @@ uint16_t Creature::getCurrentAnimationPhase(const bool mount)
         return static_cast<uint16_t>(idlePhases + (g_clock.millis() % animationPeriod) / ticksPerFrame);
     }
 
-    return isDisabledWalkAnimation() ? 0 : m_walkAnimationPhase;
+    return isDisabledWalkAnimation() || getEffectFlyBounce() ? 0 : m_walkAnimationPhase;
+}
+
+Bounce* Creature::getEffectFlyBounce()
+{
+    if (m_outfit.hasMount() || !hasAttachedEffects())
+        return nullptr;
+
+    for (const auto& effect : m_data->attachedEffects) {
+        if (effect->isOwnerFlying())
+            return &effect->m_ownerFly;
+    }
+    return nullptr;
+}
+
+bool Creature::hasDrawOverWallsEffect() const
+{
+    if (!hasAttachedEffects())
+        return false;
+
+    for (const auto& effect : m_data->attachedEffects) {
+        if (effect->isDrawingOverWalls())
+            return true;
+    }
+    return false;
 }
 
 int Creature::getExactSize(int layer, int /*xPattern*/, int yPattern, int zPattern, int /*animationPhase*/)
@@ -1307,6 +1354,11 @@ void Creature::onStartAttachEffect(const AttachedEffectPtr& effect) {
 
     if (effect->getThingType() && (effect->getThingType()->isCreature() || effect->getThingType()->isMissile()))
         effect->m_direction = getDirection();
+
+    // Soul Eater: picture-per-direction effects (wings) face like their owner; mount offsets follow the mount
+    if (effect->hasDirTextures())
+        effect->setDirection(static_cast<Otc::Direction>(m_numPatternX));
+    effect->setOwnerMounted(m_outfit.hasMount());
 }
 
 void Creature::onDispatcherAttachEffect(const AttachedEffectPtr& effect) {
