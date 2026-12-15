@@ -72,7 +72,22 @@ public:
     std::string getName() { return m_name; }
 
     Otc::Direction getDirection() { return m_direction; }
-    void setDirection(const Otc::Direction dir) { m_direction = std::min<Otc::Direction>(dir, Otc::NorthWest); }
+    void setDirection(Otc::Direction dir);
+
+    // Soul Eater: one picture per direction (big wings); with any set, a direction without a picture draws nothing.
+    void setDirTexture(Otc::Direction direction, const std::string& path, uint16_t width, uint16_t height);
+    bool hasDirTextures() const { return m_hasDirTextures; }
+    // Soul Eater: offset used instead of the normal one while the owner is mounted
+    void setMountDirOffset(Otc::Direction direction, int16_t x, int16_t y, bool onTop);
+    void setOwnerMounted(bool mounted);
+    // Soul Eater: while attached and the owner is not mounted, the owner floats and its legs stay still
+    void setOwnerFly(const uint8_t minHeight, const uint8_t height, const uint16_t speed) {
+        m_ownerFly = { .minHeight = minHeight,.height = height, .speed = speed };
+    }
+    bool isOwnerFlying() const { return m_ownerFly.height > 0 && m_ownerFly.speed > 0; }
+    // Soul Eater: the owner (with its effects) is drawn after the walls and items of the tiles around it
+    void setDrawOverWalls(const bool v) { m_drawOverWalls = v; }
+    bool isDrawingOverWalls() const { return m_drawOverWalls; }
 
     void setBounce(const uint8_t minHeight, const uint8_t height, const uint16_t speed) {
         m_bounce = { .minHeight = minHeight,.height = height, .speed = speed };
@@ -108,6 +123,8 @@ public:
 
 private:
     int getCurrentAnimationPhase();
+    TexturePtr getDrawTexture() const;
+    Size getDrawSize() const;
 
     struct DirControl
     {
@@ -148,6 +165,25 @@ private:
     Otc::Direction m_direction{ Otc::North };
 
     std::array<DirControl, Otc::Direction::NorthWest + 1> m_offsetDirections;
+
+    // Soul Eater: see setDirTexture / setMountDirOffset / setOwnerFly / setDrawOverWalls
+    struct DirTexture
+    {
+        std::string path;
+        TexturePtr texture;
+        Size size;
+    };
+    std::array<DirTexture, Otc::Direction::NorthWest + 1> m_dirTextures;
+    std::array<DirControl, Otc::Direction::NorthWest + 1> m_mountOffsetDirections;
+    std::array<bool, Otc::Direction::NorthWest + 1> m_hasMountOffset{};
+    bool m_hasDirTextures{ false };
+    bool m_ownerMounted{ false };
+    bool m_drawOverWalls{ false };
+    Bounce m_ownerFly;
+
+    const DirControl& getDirControl() const {
+        return m_ownerMounted && m_hasMountOffset[m_direction] ? m_mountOffsetDirections[m_direction] : m_offsetDirections[m_direction];
+    }
     std::string m_texturePath;
 
     Bounce m_bounce;
