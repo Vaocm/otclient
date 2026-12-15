@@ -67,7 +67,77 @@ AttachedEffectPtr AttachedEffect::clone()
         }
     }
 
+    // Soul Eater: picture per direction + own copies of the layers inside (they turn and move with this copy)
+    obj->m_ownerFly.timer.restart();
+    for (auto& dirTexture : obj->m_dirTextures) {
+        if (dirTexture.path.empty())
+            continue;
+        if ((dirTexture.texture = g_textures.getTexture(dirTexture.path, obj->m_smooth)) && dirTexture.texture->isAnimatedTexture())
+            std::static_pointer_cast<AnimatedTexture>(dirTexture.texture)->setOnMap(true);
+    }
+
+    for (auto& effect : obj->m_effects) {
+        if (effect)
+            effect = effect->clone();
+    }
+
     return obj;
+}
+
+void AttachedEffect::setDirection(const Otc::Direction dir)
+{
+    m_direction = std::min<Otc::Direction>(dir, Otc::NorthWest);
+    for (const auto& effect : m_effects) {
+        if (effect)
+            effect->setDirection(m_direction);
+    }
+}
+
+void AttachedEffect::setDirTexture(const Otc::Direction direction, const std::string& path, const uint16_t width, const uint16_t height)
+{
+    if (direction > Otc::NorthWest)
+        return;
+
+    auto& dirTexture = m_dirTextures[direction];
+    dirTexture.path = path;
+    dirTexture.size = Size(width, height);
+    dirTexture.texture = path.empty() ? nullptr : g_textures.getTexture(path, m_smooth);
+    if (dirTexture.texture && dirTexture.texture->isAnimatedTexture())
+        std::static_pointer_cast<AnimatedTexture>(dirTexture.texture)->setOnMap(true);
+
+    m_hasDirTextures = false;
+    for (const auto& t : m_dirTextures) {
+        if (!t.path.empty())
+            m_hasDirTextures = true;
+    }
+}
+
+void AttachedEffect::setMountDirOffset(const Otc::Direction direction, const int16_t x, const int16_t y, const bool onTop)
+{
+    if (direction > Otc::NorthWest)
+        return;
+
+    m_mountOffsetDirections[direction] = { .onTop = onTop,.offset = { x, y } };
+    m_hasMountOffset[direction] = true;
+}
+
+void AttachedEffect::setOwnerMounted(const bool mounted)
+{
+    m_ownerMounted = mounted;
+    for (const auto& effect : m_effects) {
+        if (effect)
+            effect->setOwnerMounted(mounted);
+    }
+}
+
+TexturePtr AttachedEffect::getDrawTexture() const
+{
+    return m_hasDirTextures ? m_dirTextures[m_direction].texture : m_texture;
+}
+
+Size AttachedEffect::getDrawSize() const
+{
+    return m_hasDirTextures ? m_dirTextures[m_direction].size : m_size;
 }
 
 int getBounce(const Bounce& bounce) {
@@ -80,9 +150,10 @@ void AttachedEffect::draw(const Point& dest, const bool isOnTop, LightView* ligh
     if (m_transform)
         return;
 
-    auto* thingType = getThingType();
-    if (m_texture != nullptr || thingType != nullptr) {
-        const auto& dirControl = m_offsetDirections[m_direction];
+    auto* thingType = m_hasDirTextures ? nullptr : getThingType();
+    const auto drawTexture = getDrawTexture();
+    if (drawTexture != nullptr || thingType != nullptr) {
+        const auto& dirControl = getDirControl();
         if (dirControl.onTop != isOnTop)
             return;
 
@@ -99,7 +170,7 @@ void AttachedEffect::draw(const Point& dest, const bool isOnTop, LightView* ligh
         // Check if the thing type can actually be drawn before setting opacity/shader
         // This prevents stale state from affecting subsequent draws when this effect
         // returns early due to missing texture or invalid state
-        if (!m_texture && thingType && (thingType->isNull() || thingType->getAnimationPhases() == 0))
+        if (!drawTexture && thingType && (thingType->isNull() || thingType->getAnimationPhases() == 0))
             return;
 
 
@@ -134,13 +205,15 @@ void AttachedEffect::draw(const Point& dest, const bool isOnTop, LightView* ligh
             lightView->addLightSource(dest, m_light);
 
         auto lastDrawOrder = g_drawPool.getDrawOrder();
-        if (g_drawPool.getCurrentType() == DrawPoolType::MAP)
+        // Soul Eater: an owner drawn over the walls (DrawOrder::FOURTH, see Creature::draw) keeps its normal effects with it
+        if (g_drawPool.getCurrentType() == DrawPoolType::MAP && !(lastDrawOrder == DrawOrder::FOURTH && getDrawOrder() == DrawOrder::THIRD))
             g_drawPool.setDrawOrder(getDrawOrder());
 
-        if (m_texture) {
+        if (drawTexture) {
             if (drawThing) {
-                const auto& size = (m_size.isUnset() ? m_texture->getSize() : m_size) * g_drawPool.getScaleFactor();
-                const auto& texture = m_texture->isAnimatedTexture() ? std::static_pointer_cast<AnimatedTexture>(m_texture)->get(m_frame, m_animationTimer) : m_texture;
+                const auto drawSize = getDrawSize();
+                const auto& size = (drawSize.isUnset() ? drawTexture->getSize() : drawSize) * g_drawPool.getScaleFactor();
+                const auto& texture = drawTexture->isAnimatedTexture() ? std::static_pointer_cast<AnimatedTexture>(drawTexture)->get(m_frame, m_animationTimer) : drawTexture;
                 const auto& rect = Rect(Point(), texture->getSize());
 
                 g_drawPool.addTexturedRect(Rect(point, size), texture, rect, Color::white);
@@ -171,7 +244,7 @@ void AttachedEffect::draw(const Point& dest, const bool isOnTop, LightView* ligh
 void AttachedEffect::drawLight(const Point& dest, LightView* lightView) {
     if (!lightView) return;
 
-    const auto& dirControl = m_offsetDirections[m_direction];
+    const auto& dirControl = getDirControl();
     draw(dest, dirControl.onTop, lightView, false);
 
     for (const auto& effect : m_effects)
@@ -180,9 +253,9 @@ void AttachedEffect::drawLight(const Point& dest, LightView* lightView) {
 
 int AttachedEffect::getCurrentAnimationPhase()
 {
-    if (m_texture) {
-        if (m_texture->isAnimatedTexture())
-            std::static_pointer_cast<AnimatedTexture>(m_texture)->get(m_frame, m_animationTimer);
+    if (const auto drawTexture = getDrawTexture()) {
+        if (drawTexture->isAnimatedTexture())
+            std::static_pointer_cast<AnimatedTexture>(drawTexture)->get(m_frame, m_animationTimer);
         return m_frame;
     }
 
