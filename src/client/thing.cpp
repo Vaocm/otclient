@@ -122,6 +122,8 @@ void Thing::setAttachedEffectDirection(const Otc::Direction dir) const
     for (const auto& effect : m_data->attachedEffects) {
         if (effect->getThingType() && (effect->getThingType()->isCreature() || effect->getThingType()->isMissile()))
             effect->m_direction = dir;
+        else if (effect->hasDirTextures()) // Soul Eater: picture-per-direction effects (wings) turn with their owner
+            effect->setDirection(dir);
     }
 }
 
