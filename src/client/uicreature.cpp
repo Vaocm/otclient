@@ -38,7 +38,7 @@ void UICreature::drawSelf(const DrawPoolType drawPane)
         }
 
         m_creature->setMarked(m_imageColor);
-        m_creature->draw(getPaddingRect(), m_creatureSize, m_center);
+        m_creature->draw(getPaddingRect(), m_creatureSize, m_center, m_frameTiles);
     }
 }
 
