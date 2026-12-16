@@ -1287,11 +1287,26 @@ bool Creature::hasDrawOverWallsEffect() const
     if (!hasAttachedEffects())
         return false;
 
+    bool wanted = false;
     for (const auto& effect : m_data->attachedEffects) {
-        if (effect->isDrawingOverWalls())
-            return true;
+        if (effect->isDrawingOverWalls()) {
+            wanted = true;
+            break;
+        }
     }
-    return false;
+    if (!wanted)
+        return false;
+
+    // Soul Eater: a wall or item right in front (tile south, east or south-east) must still cover the creature and its
+    // mount, so draw over the walls only while those tiles are free; a wall up-right then still never cuts the wings.
+    static constexpr int frontTiles[3][2] = { { 0, 1 }, { 1, 0 }, { 1, 1 } };
+    for (const auto& offset : frontTiles) {
+        if (const auto& tile = g_map.getTile(m_position.translated(offset[0], offset[1], 0))) {
+            if (tile->hasBottomItem() || tile->hasCommonItem() || tile->hasTopItem() || tile->hasTallThings() || tile->hasWideThings())
+                return false;
+        }
+    }
+    return true;
 }
 
 int Creature::getExactSize(int layer, int /*xPattern*/, int yPattern, int zPattern, int /*animationPhase*/)
