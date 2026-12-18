@@ -25,14 +25,16 @@
 
 #include <windows.h>
 
+// imagehlp.h, not dbghelp.h: other files in the same unity build include imagehlp.h and the two clash
 #ifdef _MSC_VER
 #pragma warning (push)
 #pragma warning (disable:4091) // warning C4091: 'typedef ': ignored on left of '' when no variable is declared
-#include <dbghelp.h>
+#include <imagehlp.h>
 #pragma warning (pop)
 #else
-#include <dbghelp.h>
+#include <imagehlp.h>
 #endif
+#include <minidumpapiset.h>
 
 #include <csignal>
 #include <cstdio>
