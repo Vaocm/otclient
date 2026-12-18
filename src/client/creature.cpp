@@ -1245,7 +1245,9 @@ uint16_t Creature::getCurrentAnimationPhase(const bool mount)
     if (!thingType) return 0;
 
     if (const auto idleAnimator = thingType->getIdleAnimator()) {
-        if (m_walkAnimationPhase == 0) return idleAnimator->getPhase();
+        // Soul Eater: flying with wings (or walk animation off) = no walking steps, keep the standing animation
+        if (m_walkAnimationPhase == 0 || (!mount && (isDisabledWalkAnimation() || getEffectFlyBounce())))
+            return idleAnimator->getPhase();
         return m_walkAnimationPhase + idleAnimator->getAnimationPhases() - 1;
     }
 
