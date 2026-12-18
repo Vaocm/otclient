@@ -467,7 +467,10 @@ void DrawPool::bindFrameBuffer(const Size& size, const Color& color)
 
     nextStateAndReset();
 
-    addAction([this, size, frameIndex = m_bindedFramebuffers] {
+    // Soul Eater: the framebuffer steps go in the same draw order as the creature drawn into them (DrawOrder::FOURTH when
+    // it is drawn over the walls, see Creature::draw); before, they always went in THIRD, so a creature with wings and an
+    // outfit shader (like Outline) was drawn outside its framebuffer, at the top-left corner of the map
+    m_objects[m_type == DrawPoolType::MAP ? m_currentDrawOrder : FIRST].emplace_back([this, size, frameIndex = m_bindedFramebuffers] {
         static const PoolState state;
 
         state.execute(this);
@@ -486,7 +489,7 @@ void DrawPool::releaseFrameBuffer(const Rect& dest, uint8_t flipDirection)
 {
     backState();
 
-    addAction([this, dest, flipDirection, frameIndex = m_bindedFramebuffers, drawState = getCurrentState()] {
+    m_objects[m_type == DrawPoolType::MAP ? m_currentDrawOrder : FIRST].emplace_back([this, dest, flipDirection, frameIndex = m_bindedFramebuffers, drawState = getCurrentState()] {
         const auto& frame = getTemporaryFrameBuffer(frameIndex);
         frame->release();
         drawState.execute(this);
