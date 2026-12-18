@@ -681,6 +681,9 @@ if(MSVC)
   elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
     string(REPLACE "/Zi" "/Z7" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
     string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+    # Soul Eater: keep debug info so crash reports can be matched to code lines (the .pdb is never shipped to players)
+    string(APPEND CMAKE_CXX_FLAGS_RELEASE " /Z7")
+    string(APPEND CMAKE_C_FLAGS_RELEASE " /Z7")
   elseif(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
     string(REPLACE "/Zi" "/Z7" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
     string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
@@ -1097,7 +1100,7 @@ if(WIN32)
   set_target_properties(${PROJECT_NAME}
           PROPERTIES
           LINK_FLAGS_DEBUG "/SUBSYSTEM:CONSOLE"
-          LINK_FLAGS_RELEASE "/SUBSYSTEM:windows /ENTRY:mainCRTStartup"
+          LINK_FLAGS_RELEASE "/SUBSYSTEM:windows /ENTRY:mainCRTStartup /DEBUG /OPT:REF /OPT:ICF"
           LINK_FLAGS_RELWITHDEBINFO "/SUBSYSTEM:CONSOLE"
           LINK_FLAGS_MINSIZEREL "/SUBSYSTEM:windows /ENTRY:mainCRTStartup"
   )
