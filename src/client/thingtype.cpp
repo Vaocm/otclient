@@ -1146,10 +1146,16 @@ int ThingType::getExactHeight()
     if (m_exactHeight != 0)
         return m_exactHeight;
 
-    getTexture(0);
-    const int frameIndex = getTextureIndex(0, 0, 0, 0);
+    // Soul Eater: the picture may still be loading in the background (pos empty), which crashed here (#399)
+    if (!getTexture(0))
+        return 0;
 
-    const auto& textureDataPos = m_textureData[0].pos[frameIndex];
+    const int frameIndex = getTextureIndex(0, 0, 0, 0);
+    const auto& pos = m_textureData[0].pos;
+    if (pos.empty())
+        return 0;
+
+    const auto& textureDataPos = pos[std::min<int>(frameIndex, pos.size() - 1)];
     const Size& size = textureDataPos.originRects.size() - textureDataPos.offsets.toSize();
     return m_exactHeight = size.height();
 }
