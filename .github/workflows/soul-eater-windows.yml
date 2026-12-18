@@ -63,6 +63,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Copy-Item $exe.FullName "package/Soul Eater Launcher.exe"
           Compress-Archive -Path "package/Soul Eater Launcher.exe" -DestinationPath package/SoulEater-Windows.zip -Force
+          # debug file for reading crash reports: kept apart, never in the player zip
+          $pdb = Get-ChildItem build/windows-release/bin -Filter *.pdb | Select-Object -First 1
+          if (-not $pdb) { throw "No .pdb was built" }
+          New-Item -ItemType Directory -Force -Path symbols | Out-Null
+          Copy-Item $exe.FullName "symbols/Soul Eater Launcher.exe"
+          Copy-Item $pdb.FullName "symbols/$($pdb.Name)"
+          Compress-Archive -Path "symbols/*" -DestinationPath package/SoulEater-Windows-symbols.zip -Force
           Get-ChildItem package | Select-Object Name, Length
 
       - name: Upload artifact
@@ -78,6 +85,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete windows-wide --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create windows-wide package/SoulEater-Windows.zip -R "$GITHUB_REPOSITORY" \
+          gh release create windows-wide package/SoulEater-Windows.zip package/SoulEater-Windows-symbols.zip -R "$GITHUB_REPOSITORY" \
             --title "Soul Eater Windows program (latest)" \
             --notes "Zip with Soul Eater Launcher.exe built from the same source as the Mac client. Test it before giving it to players."
