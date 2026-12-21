@@ -36,6 +36,11 @@ static constexpr float MAX_ATLAS_TEXTURE_COVERAGE = 0.35f;
 // With SMOOTH_PADDING = 2 this results in 8 (4 + 2*2)
 static constexpr int MIN_PADDED_ATLAS_TEXTURE_SIZE = 4 + SMOOTH_PADDING * 2;
 
+// Soul Eater: most pages one filter group may create. The atlas never frees pages,
+// so long sessions kept adding pages (202 seen in a crash dump). Past the limit,
+// new textures are drawn directly instead of being cached.
+static constexpr size_t MAX_ATLAS_LAYERS = 16;
+
 TextureAtlas::TextureAtlas(Fw::TextureAtlasType type, int size, bool smoothSupport) :
     m_type(type),
     m_size(std::min<int>(size, g_configs.getPublicConfig().graphics.maxAtlasSize)) {
@@ -97,7 +102,7 @@ void TextureAtlas::addTexture(const TexturePtr& texture) {
     if (auto it = filterGroup.inactiveTextures.find(sizeKey);
         it != filterGroup.inactiveTextures.end()) {
         auto& pool = it->second;
-        if (!pool.empty()) {
+        if (!pool.empty() && static_cast<size_t>(pool.back()->layer) < filterGroup.layers.size()) {
             auto regionInfo = std::move(pool.back());
             pool.pop_back();
 
@@ -117,6 +122,9 @@ void TextureAtlas::addTexture(const TexturePtr& texture) {
 
     auto bestRegion = findBestRegion(paddedWidth, paddedHeight, texture->isSmooth());
     if (!bestRegion) {
+        if (filterGroup.layers.size() >= MAX_ATLAS_LAYERS)
+            return; // atlas full: draw this texture directly
+
         createNewLayer(texture->isSmooth());
         return addTexture(texture);
     }
