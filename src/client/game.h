@@ -374,6 +374,10 @@ public:
     ProtocolGamePtr getProtocolGame() { return m_protocolGame; }
     std::string getCharacterName() { return m_characterName; }
     std::string getWorldName() { return m_worldName; }
+
+    // Soul Eater: wss:// address of the Cloudflare game tunnel. Empty = plain TCP to the world address.
+    void setGameWebSocketUrl(const std::string& url) { m_gameWebSocketUrl = url; }
+    std::string getGameWebSocketUrl() { return m_gameWebSocketUrl; }
     std::vector<uint8_t > getGMActions() { return m_gmActions; }
     bool isGM() { return !m_gmActions.empty(); }
 
@@ -530,6 +534,7 @@ private:
 
     std::string m_characterName;
     std::string m_worldName;
+    std::string m_gameWebSocketUrl;
     std::string m_clientSignature;
     std::vector<uint8_t > m_gmActions;
     std::bitset<Otc::LastGameFeature> m_features;

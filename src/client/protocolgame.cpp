@@ -34,7 +34,12 @@ void ProtocolGame::login(const std::string_view accountName, const std::string_v
     m_characterName = characterName;
 
 #ifndef __EMSCRIPTEN__
-    connect(host, port);
+    // Soul Eater: game traffic through the Cloudflare WebSocket tunnel when one is configured
+    // (Lua: g_game.setGameWebSocketUrl). The world address stays the fallback.
+    if (const std::string wsUrl = g_game.getGameWebSocketUrl(); !wsUrl.empty())
+        connectWebSocket(wsUrl, host, port);
+    else
+        connect(host, port);
 #else
     if (port == 7172)
         port = 443;

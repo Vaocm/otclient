@@ -375,6 +375,8 @@ void Client::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_game", "getOs", &Game::getOs, &g_game);
     g_lua.bindSingletonFunction("g_game", "getCharacterName", &Game::getCharacterName, &g_game);
     g_lua.bindSingletonFunction("g_game", "getWorldName", &Game::getWorldName, &g_game);
+    g_lua.bindSingletonFunction("g_game", "setGameWebSocketUrl", &Game::setGameWebSocketUrl, &g_game);
+    g_lua.bindSingletonFunction("g_game", "getGameWebSocketUrl", &Game::getGameWebSocketUrl, &g_game);
     g_lua.bindSingletonFunction("g_game", "getGMActions", &Game::getGMActions, &g_game);
     g_lua.bindSingletonFunction("g_game", "getFeature", &Game::getFeature, &g_game);
     g_lua.bindSingletonFunction("g_game", "setFeature", &Game::setFeature, &g_game);
