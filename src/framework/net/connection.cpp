@@ -461,9 +461,11 @@ void Connection::connectWebSocket(const std::string_view url, const std::string_
             }
             case ix::WebSocketMessageType::Close: {
                 std::string reason = "closed " + std::to_string(msg->closeInfo.code) + " " + msg->closeInfo.reason;
-                asio::post(g_ioService, [weak, reason = std::move(reason)] {
+                // 1000 = the server ended the session normally (logout, kick): same as a clean TCP close
+                const bool clean = msg->closeInfo.code == 1000;
+                asio::post(g_ioService, [weak, reason = std::move(reason), clean] {
                     if (const auto self = weak.lock())
-                        self->wsOnClosed(reason);
+                        self->wsOnClosed(reason, clean);
                 });
                 break;
             }
@@ -511,7 +513,7 @@ void Connection::wsOnData(std::string&& data)
     wsDeliver();
 }
 
-void Connection::wsOnClosed(const std::string& reason)
+void Connection::wsOnClosed(const std::string& reason, const bool clean)
 {
     if (!m_wsMode)
         return;
@@ -527,6 +529,11 @@ void Connection::wsOnClosed(const std::string& reason)
     }
 
     if (m_connected || m_connecting) {
+        if (clean && m_connected) {
+            // like TCP end-of-file: the game treats it as a normal disconnect, no error window
+            handleError(asio::error::eof);
+            return;
+        }
         g_logger.warning("WebSocket tunnel connection lost (" + reason + ")");
         handleError(asio::error::connection_reset);
     }

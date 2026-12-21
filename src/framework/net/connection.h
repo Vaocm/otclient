@@ -105,7 +105,7 @@ protected:
 
     void wsOnOpen();
     void wsOnData(std::string&& data);
-    void wsOnClosed(const std::string& reason);
+    void wsOnClosed(const std::string& reason, bool clean = false);
     void wsArmRead(WsRead mode, uint16_t bytes, std::string_view delimiter, const RecvCallback& callback);
     void wsDeliver();
     void wsFlush();
