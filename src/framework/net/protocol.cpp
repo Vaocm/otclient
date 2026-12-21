@@ -80,6 +80,25 @@ void Protocol::connect(const std::string_view host, const uint16_t port)
         }
     });
 }
+
+void Protocol::connectWebSocket(const std::string_view url, const std::string_view fallbackHost, const uint16_t fallbackPort)
+{
+    m_disconnected = false;
+    m_connection = std::make_shared<Connection>();
+    std::weak_ptr<Protocol> weakSelf = asProtocol();
+    m_connection->setErrorCallback([weakSelf](auto&& err) {
+        if (auto self = weakSelf.lock()) {
+            self->onError(std::forward<decltype(err)>(err));
+        }
+    });
+    m_connection->connectWebSocket(url, fallbackHost, fallbackPort, [weakSelf] {
+        if (auto self = weakSelf.lock()) {
+            if (!self->m_disconnected) {
+                self->onConnect();
+            }
+        }
+    });
+}
 #else
 void Protocol::connect(const std::string_view host, uint16_t port, bool gameWorld)
 {

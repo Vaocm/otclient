@@ -26,6 +26,8 @@
 
 #include <framework/luaengine/luaobject.h>
 
+namespace ix { class WebSocket; }
+
 class Connection final : public LuaObject
 {
     using ErrorCallback = std::function<void(const std::error_code&)>;
@@ -47,6 +49,10 @@ public:
     static void terminate();
 
     void connect(std::string_view host, uint16_t port, const std::function<void()>& connectCallback);
+    // Soul Eater: game traffic through the Cloudflare WebSocket tunnel (wss://...). The stream is the
+    // same bytes as plain TCP. If the WebSocket cannot be opened, falls back to plain TCP host:port.
+    void connectWebSocket(std::string_view url, std::string_view fallbackHost, uint16_t fallbackPort, const std::function<void()>& connectCallback);
+    bool isWebSocket() const { return m_wsMode; }
     void close();
 
     void write(const uint8_t* buffer, size_t size);
@@ -93,6 +99,30 @@ protected:
     bool m_connecting{ false };
     std::error_code m_error;
     stdext::timer m_activityTimer;
+
+    // --- WebSocket mode (Soul Eater Cloudflare tunnel) ---
+    enum class WsRead : uint8_t { None, Exact, Some, Until };
+
+    void wsOnOpen();
+    void wsOnData(std::string&& data);
+    void wsOnClosed(const std::string& reason);
+    void wsArmRead(WsRead mode, uint16_t bytes, std::string_view delimiter, const RecvCallback& callback);
+    void wsDeliver();
+    void wsFlush();
+    void wsStop();
+
+    bool m_wsMode{ false };
+    std::shared_ptr<ix::WebSocket> m_ws;
+    std::string m_wsInput;       // received bytes not yet handed to the protocol
+    std::string m_wsOutput;      // bytes written this tick, sent as one WebSocket message
+    std::vector<uint8_t> m_wsChunk; // bytes handed to the current read callback
+    WsRead m_wsReadMode{ WsRead::None };
+    uint16_t m_wsReadBytes{ 0 };
+    std::string m_wsDelimiter;
+    bool m_wsDeliverQueued{ false };
+    bool m_wsFlushQueued{ false };
+    std::string m_wsFallbackHost;
+    uint16_t m_wsFallbackPort{ 0 };
 
     friend class Server;
 };

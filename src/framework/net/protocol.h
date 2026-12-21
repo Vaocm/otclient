@@ -41,6 +41,8 @@ public:
 
 #ifndef __EMSCRIPTEN__
     void connect(std::string_view host, uint16_t port);
+    // Soul Eater: connect through the Cloudflare WebSocket tunnel, plain TCP host:port as fallback
+    void connectWebSocket(std::string_view url, std::string_view fallbackHost, uint16_t fallbackPort);
 #else
     void connect(const std::string_view host, uint16_t port, bool gameWorld = false);
 #endif
