@@ -30,7 +30,7 @@ public:
     uint32_t textureID;
     int16_t x;
     int16_t y;
-    int8_t layer;
+    int16_t layer; // Soul Eater: was int8_t, overflowed past 127 atlas pages
     int16_t width;
     int16_t height;
     uint16_t transformMatrixId;
@@ -41,7 +41,7 @@ public:
         return enabled.load(std::memory_order_relaxed);
     }
 
-    AtlasRegion(uint32_t tid, int16_t x, int16_t y, int8_t layer,
+    AtlasRegion(uint32_t tid, int16_t x, int16_t y, int16_t layer,
                 int16_t width, int16_t height, uint16_t transformId, Texture* atlas)
         : textureID(tid), x(x), y(y), layer(layer),
         width(width), height(height), transformMatrixId(transformId), atlas(atlas) {
