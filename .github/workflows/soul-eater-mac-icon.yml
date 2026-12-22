@@ -1,124 +1,105 @@
 name: Soul Eater Mac icon test
 
-# Lives only on the branch mac-icon-test. Builds the small icon launcher and starts the
-# game from its icon on real Macs, with the old and the new launcher.
-# Results: release "mac-icon-test" (pre-release). Does not touch mac-wide.
+# Lives only on the branch mac-icon-test. Starts the game from its icon on Apple Silicon Macs.
+# Uses the launcher already built in the release "mac-icon-test"; results go to the same release.
 on:
   push:
     branches: [mac-icon-test]
-    paths: ['.github/workflows/soul-eater-mac-icon.yml', 'mac-launcher/**']
+    paths: ['.github/workflows/soul-eater-mac-icon.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  launcher:
-    runs-on: macos-15-intel
+  files:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            mac-launcher
-            cmake/icon
-      - name: Build and sign the launcher
-        run: |
-          set -e
-          APP="out/Soul Eater.app"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          clang -fobjc-arc -O2 -Wall -arch arm64 -arch x86_64 -mmacosx-version-min=10.15 \
-            -framework Cocoa mac-launcher/main.m -o "$APP/Contents/MacOS/SoulEaterLauncher"
-          cp mac-launcher/Info.plist "$APP/Contents/Info.plist"
-          cp cmake/icon/SoulEater.icns "$APP/Contents/Resources/SoulEater.icns"
-          plutil -lint "$APP/Contents/Info.plist"
-          codesign --force --sign - "$APP"
-          codesign --verify --deep --strict --verbose=4 "$APP"
-          lipo -info "$APP/Contents/MacOS/SoulEaterLauncher"
-          cd out && ditto -c -k --norsrc --noextattr --keepParent "Soul Eater.app" launcher.zip
-      - name: Get the public Mac download once
-        run: curl -fL --retry 3 -sS -o out/game.zip https://soul-eater.com/client-files/SoulEater-Mac.zip
+      - run: |
+          curl -fL --retry 3 -sS -o game.zip https://soul-eater.com/client-files/SoulEater-Mac.zip
+          curl -fL --retry 3 -sS -o launcher.zip "https://github.com/$GITHUB_REPOSITORY/releases/download/mac-icon-test/launcher.zip"
+          sha256sum *.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: launcher
+          name: files
           compression-level: 0
-          path: |
-            out/launcher.zip
-            out/game.zip
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete mac-icon-test --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create mac-icon-test out/launcher.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Mac icon test (not a player download)" --notes "Small icon launcher and test results. Not a game download."
+          path: '*.zip'
 
   icon:
-    needs: launcher
+    needs: files
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel, macos-14, macos-15, macos-26]
-        app: [served, new]
+        os: [macos-26, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: launcher
+          name: files
       - name: Start the game from the icon
         run: |
-          set +e   # a failing check is a result here, not a reason to stop
+          set +e
           mkdir -p res && R="$PWD/res"
           exec > >(tee "$R/report.txt") 2>&1
-          sw_vers; uname -m; spctl --status; csrutil status
-          shasum -a 256 game.zip
+          sw_vers; uname -m; shasum -a 256 *.zip
+          defaults write com.apple.CrashReporter DialogType none
           BASE="$HOME/base/SoulEater-Mac"; mkdir -p "$BASE"
-          ditto -x -k game.zip "$BASE"
-          echo "== served app"; codesign -dvvv "$BASE/Soul Eater.app"; codesign --verify --deep --strict --verbose=4 "$BASE/Soul Eater.app"; echo "verify=$?"
-          echo "== game file"; codesign --verify --strict --verbose=4 "$BASE/SoulEater"; echo "verify=$?"; ls -l "$BASE/SoulEater" "$BASE/Soul Eater.app/Contents/MacOS"
-          mkdir new && ditto -x -k launcher.zip new
-          echo "== new app"; codesign --verify --deep --strict --verbose=4 "new/Soul Eater.app"; echo "verify=$?"
+          ditto -x -k game.zip "$BASE"; mkdir new && ditto -x -k launcher.zip new
 
-          stop_game() { pkill -9 -x SoulEater; pkill -9 -f SoulEaterLauncher; pkill -9 osascript; sleep 2; }
+          # Test only: virtual Macs have no 3D card, so let the game use software drawing.
+          cat > soft.m <<'M'
+          #import <Cocoa/Cocoa.h>
+          #import <objc/runtime.h>
+          static id (*old)(id, SEL, const NSOpenGLPixelFormatAttribute *);
+          static id soft(id s, SEL c, const NSOpenGLPixelFormatAttribute *a) {
+            NSOpenGLPixelFormatAttribute b[] = {NSOpenGLPFADoubleBuffer, NSOpenGLPFADepthSize, 24, NSOpenGLPFAStencilSize, 8, NSOpenGLPFAColorSize, 32, 0};
+            id r = old(s, c, b); fprintf(stderr, "software drawing: %s\n", r ? "yes" : "no"); return r;
+          }
+          __attribute__((constructor)) static void go(void) {
+            Method m = class_getInstanceMethod(NSClassFromString(@"NSOpenGLPixelFormat"), @selector(initWithAttributes:));
+            if (m) old = (void *)method_setImplementation(m, (IMP)soft);
+          }
+          M
+          clang -dynamiclib -arch arm64 -Wno-deprecated-declarations -framework Cocoa soft.m -o "$HOME/soft.dylib" && codesign -f -s - "$HOME/soft.dylib"
 
-          # name, launcher (served/new), quarantine flags ("" = none), start method
+          stop_game() { pkill -9 -x SoulEater; pkill -9 -f SoulEaterLauncher; pkill -9 osascript; pkill -9 -x open; pkill -9 CoreServicesUIAgent; sleep 1; }
+
+          # name, app folder ("" = as served), quarantine flags, extra seconds, software drawing
           try() {
             N="$1"; D="$HOME/Downloads/$N"; echo; echo "######## $N"
-            stop_game 2>/dev/null
-            rm -f "$HOME/Library/Logs/SoulEater-launcher.log"
-            cp -cR "$BASE" "$D" 2>/dev/null || cp -R "$BASE" "$D"
-            if [ "$2" = new ]; then rm -rf "$D/Soul Eater.app"; ditto "new/Soul Eater.app" "$D/Soul Eater.app"; fi
+            stop_game 2>/dev/null; rm -f "$HOME/Library/Logs/SoulEater-launcher.log"
+            cp -cR "$BASE" "$D"
+            if [ -n "$2" ]; then rm -rf "$D/Soul Eater.app"; ditto "$2/Soul Eater.app" "$D/Soul Eater.app"; fi
             if [ -n "$3" ]; then xattr -wr com.apple.quarantine "$3;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$D"; fi
-            spctl -a -vv -t exec "$D/Soul Eater.app"
             T0=$(date '+%Y-%m-%d %H:%M:%S')
-            if [ "$4" = command ]; then nohup "$D/Start Soul Eater.command" >"$R/$N-stdout.txt" 2>&1 &
-            else open "$D/Soul Eater.app" & fi
-            for i in $(seq 1 12); do sleep 5; pgrep -x SoulEater >/dev/null && break; done
-            sleep 30
-            screencapture -x "$R/$N.png"
+            if [ -n "$5" ]; then open --env DYLD_INSERT_LIBRARIES="$HOME/soft.dylib" "$D/Soul Eater.app" & else open "$D/Soul Eater.app" & fi
+            for i in $(seq 1 20); do sleep 1; grep -q 'Application started' "$HOME/Library/Logs/SoulEater-launcher.log" 2>/dev/null && break; done
+            sleep "$4"; screencapture -x "$R/$N.png"
+            if grep -q 'Application started' "$HOME/Library/Logs/SoulEater-launcher.log" 2>/dev/null; then G="game started"; else G="game NOT started"; fi
             P=$(pgrep -x SoulEater | head -1)
-            if [ -n "$P" ]; then echo "RESULT $N: GAME RUNNING pid $P after 30 s"; ps -o pid,ppid,etime,rss,command -p "$P"; lsof -a -p "$P" -d cwd | tail -1; vmmap -summary "$P" 2>/dev/null | grep -i 'code type'
-            else echo "RESULT $N: NO GAME PROCESS"; ps ax | grep -i 'soul\|osascript\|CoreServicesUIAgent' | grep -v grep; fi
+            echo "RESULT $N: $G, still running: ${P:-no}"
+            [ -n "$P" ] && ps -o pid,ppid,etime,rss,command -p "$P"
+            ps ax | grep -i 'AppTransloc\|SoulEaterLauncher' | grep -v grep
             osascript -e 'tell application "System Events" to get {name, name of windows} of (processes whose background only is false)' 2>&1 | head -5
-            echo "-- launcher log"; cat "$HOME/Library/Logs/SoulEater-launcher.log" 2>&1 | head -40
-            echo "-- game log"; find "$D" -maxdepth 1 -name '*.log' -exec sh -c 'echo "$1"; tail -25 "$1"' _ {} \;
-            echo "-- quarantine left on app/game:"; xattr -p com.apple.quarantine "$D/Soul Eater.app" 2>&1; xattr -p com.apple.quarantine "$D/SoulEater" 2>&1
-            log show --style compact --start "$T0" --predicate 'process IN {"syspolicyd","tccd","amfid","CoreServicesUIAgent","launchservicesd","kernel"} AND (eventMessage CONTAINS[c] "souleater" OR eventMessage CONTAINS[c] "soul eater")' 2>/dev/null | tail -300 > "$R/$N-system.txt"
-            stop_game 2>/dev/null
-            rm -rf "$D"
+            echo "-- launcher log"; head -60 "$HOME/Library/Logs/SoulEater-launcher.log" 2>&1
+            echo "-- game log"; tail -15 "$D"/*.log 2>/dev/null
+            log show --style compact --start "$T0" --predicate 'process IN {"syspolicyd","CoreServicesUIAgent","tccd"} AND (eventMessage CONTAINS[c] "souleater" OR eventMessage CONTAINS[c] "soul eater" OR eventMessage CONTAINS[c] "gatekeeper" OR eventMessage CONTAINS[c] "GK ")' 2>/dev/null | tail -120 > "$R/$N-system.txt"
+            stop_game 2>/dev/null; rm -rf "$D"
           }
 
-          # 01c1 = opened and approved by the player, 0083 = just downloaded
-          A=${{ matrix.app }}
-          [ $A = served ] && try command served "" command
-          try $A-plain    $A ""   open
-          try $A-approved $A 01c1 open
-          try $A-fresh    $A 0083 open
+          # 00c1 = approved by the player but still run from the hidden copy, 0083 = just downloaded
+          try new-window      new ""   60 soft
+          try new-hidden      new 00c1 5
+          try served-hidden   ""  00c1 5
+          try new-download    new 0083 15
+          try served-download ""  0083 15
           cp "$HOME"/Library/Logs/DiagnosticReports/*oul* "$R"/ 2>/dev/null
-          echo; echo "==== SUMMARY ${{ matrix.os }} ${{ matrix.app }}"; sleep 1; grep '^RESULT' "$R/report.txt"
+          sleep 1; echo; echo "==== SUMMARY"; grep '^RESULT' "$R/report.txt"
           true
       - if: always()
-        run: cd res && zip -qr "../result-${{ matrix.os }}-${{ matrix.app }}.zip" .
+        run: cd res && zip -qr "../arm-${{ matrix.os }}.zip" .
       - if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload mac-icon-test "result-${{ matrix.os }}-${{ matrix.app }}.zip" --clobber -R "$GITHUB_REPOSITORY"
+        run: gh release upload mac-icon-test "arm-${{ matrix.os }}.zip" --clobber -R "$GITHUB_REPOSITORY"
