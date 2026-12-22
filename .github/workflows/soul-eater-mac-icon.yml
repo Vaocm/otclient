@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   launcher:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,17 +35,29 @@ jobs:
           codesign --verify --deep --strict --verbose=4 "$APP"
           lipo -info "$APP/Contents/MacOS/SoulEaterLauncher"
           cd out && ditto -c -k --norsrc --noextattr --keepParent "Soul Eater.app" launcher.zip
+      - name: Get the public Mac download once
+        run: curl -fL --retry 3 -sS -o out/game.zip https://soul-eater.com/client-files/SoulEater-Mac.zip
       - uses: actions/upload-artifact@v4
         with:
           name: launcher
-          path: out/launcher.zip
+          compression-level: 0
+          path: |
+            out/launcher.zip
+            out/game.zip
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mac-icon-test --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create mac-icon-test out/launcher.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Mac icon test (not a player download)" --notes "Small icon launcher and test results. Not a game download."
 
   icon:
     needs: launcher
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15, macos-26, macos-15-intel]
+        os: [macos-15-intel, macos-26-intel, macos-14, macos-15, macos-26]
+        app: [served, new]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -58,7 +70,6 @@ jobs:
           mkdir -p res && R="$PWD/res"
           exec > >(tee "$R/report.txt") 2>&1
           sw_vers; uname -m; spctl --status; csrutil status
-          curl -fL --retry 3 -sS -o game.zip https://soul-eater.com/client-files/SoulEater-Mac.zip
           shasum -a 256 game.zip
           BASE="$HOME/base/SoulEater-Mac"; mkdir -p "$BASE"
           ditto -x -k game.zip "$BASE"
@@ -97,35 +108,17 @@ jobs:
           }
 
           # 01c1 = opened and approved by the player, 0083 = just downloaded
-          try command     served ""   command
-          try served-plain served ""   open
-          try served-approved served 01c1 open
-          try served-fresh served 0083 open
-          try new-plain    new    ""   open
-          try new-approved new    01c1 open
-          try new-fresh    new    0083 open
+          A=${{ matrix.app }}
+          [ $A = served ] && try command served "" command
+          try $A-plain    $A ""   open
+          try $A-approved $A 01c1 open
+          try $A-fresh    $A 0083 open
           cp "$HOME"/Library/Logs/DiagnosticReports/*oul* "$R"/ 2>/dev/null
-          echo; echo "==== SUMMARY ${{ matrix.os }}"; sleep 1; grep '^RESULT' "$R/report.txt"
+          echo; echo "==== SUMMARY ${{ matrix.os }} ${{ matrix.app }}"; sleep 1; grep '^RESULT' "$R/report.txt"
           true
       - if: always()
-        run: cd res && zip -qr "../result-${{ matrix.os }}.zip" .
+        run: cd res && zip -qr "../result-${{ matrix.os }}-${{ matrix.app }}.zip" .
       - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: result-${{ matrix.os }}
-          path: result-${{ matrix.os }}.zip
-
-  publish:
-    needs: [launcher, icon]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - env:
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete mac-icon-test --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create mac-icon-test *.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Mac icon test (not a player download)" --notes "Small icon launcher and test results. Not a game download."
+        run: gh release upload mac-icon-test "result-${{ matrix.os }}-${{ matrix.app }}.zip" --clobber -R "$GITHUB_REPOSITORY"
