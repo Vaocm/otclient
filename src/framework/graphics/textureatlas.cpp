@@ -41,6 +41,10 @@ static constexpr int MIN_PADDED_ATLAS_TEXTURE_SIZE = 4 + SMOOTH_PADDING * 2;
 // new textures are drawn directly instead of being cached.
 static constexpr size_t MAX_ATLAS_LAYERS = 16;
 
+// Soul Eater: big smooth pictures (the billboard pieces, 260x384) are drawn from their own texture. The copy in the
+// atlas is made only once, so a bad copy stayed invisible until the client was restarted.
+static constexpr int BIG_SMOOTH_TEXTURE_AREA = 256 * 256;
+
 TextureAtlas::TextureAtlas(Fw::TextureAtlasType type, int size, bool smoothSupport) :
     m_type(type),
     m_size(std::min<int>(size, g_configs.getPublicConfig().graphics.maxAtlasSize)) {
@@ -66,6 +70,9 @@ void TextureAtlas::removeTexture(uint32_t id, bool smooth) {
 bool TextureAtlas::canAdd(const TexturePtr& texture) const {
     const auto textureWidth = texture->getWidth();
     const auto textureHeight = texture->getHeight();
+
+    if (m_type == Fw::TextureAtlasType::MAP && texture->isSmooth() && textureWidth * textureHeight >= BIG_SMOOTH_TEXTURE_AREA)
+        return false; // drawn directly
 
     const int padding = texture->isSmooth() ? SMOOTH_PADDING : 0;
     const int paddedWidth = textureWidth + padding * 2;
