@@ -56,6 +56,7 @@ struct State
 {
     std::mutex mutex;
     bool valid{ false };
+    std::string listHash;                                       // SHA-256 of the whole list file in use
     std::unordered_set<std::string> allowed;                    // "<sha256> <file name>"
     std::map<std::string, std::unordered_set<std::string>> own; // path -> its allowed hashes (files the updater can fetch)
     std::set<std::string> refused;
@@ -162,6 +163,7 @@ inline bool load()
     const std::scoped_lock lock(s.mutex);
     s.allowed = std::move(allowed);
     s.own = std::move(own);
+    s.listHash = g_crypt.sha256(text);
     s.valid = true;
     return true;
 }
@@ -200,12 +202,26 @@ inline std::vector<std::string> problems(const std::string& prefix)
     return bad;
 }
 
-inline std::string proof(const std::string& text)
+// answers the game server's question at login: "2 <exe> <file list> <key> <seal>", every part a SHA-256.
+// The server compares the first three with the programs, lists and key we gave out (data/scripts/systems/client_check.lua).
+inline std::string proof(const std::string& text, const std::string& exeHash)
 {
     std::string secret;
     for (size_t i = PROOF_PREFIX; i + 1 < sizeof(PROOF_SLOT); ++i)
         secret.push_back(PROOF_SLOT[i]);
-    return g_crypt.sha256(secret + text);
+
+    std::string listHash;
+    {
+        auto& s = state();
+        const std::scoped_lock lock(s.mutex);
+        listHash = s.listHash;
+    }
+    if (listHash.empty())
+        listHash = "-";
+
+    const auto keyHash = g_crypt.sha256(PUBLIC_KEY);
+    const auto seal = g_crypt.sha256(secret + "|2|" + text + "|" + exeHash + "|" + listHash + "|" + keyHash);
+    return "2 " + exeHash + " " + listHash + " " + keyHash + " " + seal;
 }
 
 } // namespace se_filelock

@@ -566,7 +566,16 @@ std::vector<std::string> ResourceManager::getChangedFiles(const std::string& pre
 
 std::vector<std::string> ResourceManager::getRefusedFiles() { return se_filelock::refused(); }
 
-std::string ResourceManager::clientProof(const std::string& text) { return se_filelock::proof(text); }
+std::string ResourceManager::clientProof(const std::string& text)
+{
+    static std::string exeHash;
+    if (exeHash.empty()) {
+        std::ifstream file(m_binaryPath, std::ios::binary);
+        const std::string buffer(std::istreambuf_iterator<char>(file), {});
+        exeHash = buffer.empty() ? "-" : g_crypt.sha256(buffer);
+    }
+    return se_filelock::proof(text, exeHash);
+}
 
 std::string ResourceManager::readFileContentsFromWorkDir(const std::string& fileName)
 {
