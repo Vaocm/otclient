@@ -831,6 +831,14 @@ void LuaInterface::createLuaState()
     // replace loadfile
     pushCFunction(&LuaInterface::lua_loadfile);
     setGlobal("loadfile");
+
+    // Soul Eater: 'require' must not load anything from outside the game files (see filelock.h)
+    getGlobal("package");
+    pushString("");
+    setField("path");
+    pushString("");
+    setField("cpath");
+    pop();
 }
 
 void LuaInterface::closeLuaState()
