@@ -35,6 +35,8 @@
 #ifdef FRAMEWORK_EDITOR
 #include "tools/datdump.h"
 #endif
+#include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <ctime>
 
@@ -48,6 +50,16 @@
 
 #ifdef FRAMEWORK_NET
 #include <framework/net/protocolhttp.h>
+#endif
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #endif
 
 #ifdef ANDROID
@@ -86,6 +98,41 @@ void printHelp(const std::string& executableName)
                  "  --dump-dat-to-json=<path|ver> Dump the specified Tibia DAT file or version as JSON (requires FRAMEWORK_EDITOR build)\n"
                  "    --dump-dat-output=<path>    Write JSON to file instead of stdout\n"
                  "    --dump-dat-compact          Emit compact (single-line) JSON\n";
+}
+
+// Soul Eater: tells the player what is wrong and stops
+[[noreturn]] void stopWithMessage(const std::string& message)
+{
+#ifdef _WIN32
+    MessageBoxA(nullptr, message.c_str(), "Soul Eater", MB_OK | MB_ICONERROR);
+#endif
+    g_logger.error(message);
+    std::exit(1);
+}
+
+// --check-files=<report file>: reads every code file the way the game does, writes which ones are refused, starts nothing
+int checkFiles(const std::string& reportFile)
+{
+    std::ofstream report(reportFile, std::ios::binary);
+    const bool list = g_resources.loadFileList();
+    report << "list " << (list ? "ok" : "BAD") << "\n";
+    size_t good = 0, bad = 0;
+    for (const auto& file : g_resources.listDirectoryFiles("/", true, false, true)) {
+        const auto path = file.starts_with("/") ? file : "/" + file;
+        if (!path.ends_with(".lua") && !path.ends_with(".otui") && !path.ends_with(".otmod") && !path.ends_with(".html"))
+            continue;
+        try {
+            g_resources.readFileContents(path);
+            ++good;
+        } catch (const std::exception& e) {
+            ++bad;
+            report << "refused " << path << " (" << e.what() << ")\n";
+        }
+    }
+    for (const auto& path : g_resources.getChangedFiles(""))
+        report << "changed or missing " << path << "\n";
+    report << "accepted " << good << " refused " << bad << "\n" << "proof " << g_resources.clientProof("check") << "\n";
+    return list && bad == 0 ? 0 : 2;
 }
 
 std::string buildStartupTimestamp()
@@ -162,6 +209,30 @@ int main(const int argc, const char* argv[])
         printHelp(args[0]);
         return 0;
     }
+
+#ifndef ANDROID
+    for (const auto& arg : args) {
+        if (arg.starts_with("--check-files="))
+            return checkFiles(arg.substr(14));
+    }
+
+    // Soul Eater file lock: without a good list, or with a broken start-up part, the updater could not repair anything
+    static const std::string reinstall = "\n\nPlease download the game again:\nhttps://soul-eater.com/downloads";
+    if (!g_resources.loadFileList())
+        stopWithMessage("The list of game files (se_files.lst) is missing or damaged." + reinstall);
+    for (const auto& part : { "modules/corelib/", "modules/gamelib/", "modules/modulelib/", "modules/startup/", "modules/updater/" }) {
+        if (const auto changed = g_resources.getChangedFiles(part); !changed.empty())
+            stopWithMessage("This game file was changed or is missing:\n" + changed.front() + reinstall);
+    }
+    try {
+        g_resources.readFileContents("/init.lua");
+    } catch (const std::exception&) {
+        stopWithMessage("This game file was changed:\ninit.lua" + reinstall);
+    }
+#ifdef _WIN32
+    _putenv_s("LOCAL_LUA_DEBUGGER_VSCODE", "");
+#endif
+#endif
 
 #ifdef FRAMEWORK_EDITOR
     if (const auto dumpRequest = datdump::parseRequest(args); dumpRequest) {
