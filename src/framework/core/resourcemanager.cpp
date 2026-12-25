@@ -37,6 +37,8 @@
 #include <filesystem>
 #endif
 
+#include "filelock.h"
+
 #include <lzma.h>
 #ifdef FRAMEWORK_HAVE_LIBARCHIVE
 #include <archive.h>
@@ -544,8 +546,27 @@ std::string ResourceManager::readFileContents(const std::string& fileName)
     }
 #endif
 
+    // Soul Eater: code only runs when it is one of our own files
+    if (se_filelock::isCode(fullPath) && !se_filelock::accepts(fullPath, buffer))
+        throw Exception("'{}' is not an original Soul Eater file, it was not loaded", fullPath);
+
     return buffer;
 }
+
+bool ResourceManager::loadFileList()
+{
+#if SE_FILE_LOCK == 1
+    return se_filelock::load();
+#else
+    return true;
+#endif
+}
+
+std::vector<std::string> ResourceManager::getChangedFiles(const std::string& prefix) { return se_filelock::problems(prefix); }
+
+std::vector<std::string> ResourceManager::getRefusedFiles() { return se_filelock::refused(); }
+
+std::string ResourceManager::clientProof(const std::string& text) { return se_filelock::proof(text); }
 
 std::string ResourceManager::readFileContentsFromWorkDir(const std::string& fileName)
 {

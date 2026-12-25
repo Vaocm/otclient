@@ -103,6 +103,12 @@ public:
     std::string createArchive(const std::unordered_map<std::string, std::string>& files);
     std::unordered_map<std::string, std::string> decompressArchive(std::string dataOrPath);
 
+    // Soul Eater file lock (filelock.h)
+    bool loadFileList();
+    std::vector<std::string> getChangedFiles(const std::string& prefix);
+    std::vector<std::string> getRefusedFiles();
+    std::string clientProof(const std::string& text);
+
     std::string getBinaryPath() { return m_binaryPath.string(); }
 
 protected:
