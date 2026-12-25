@@ -289,6 +289,10 @@ void Application::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_resources", "updateExecutable", &ResourceManager::updateExecutable, &g_resources);
     g_lua.bindSingletonFunction("g_resources", "createArchive", &ResourceManager::createArchive, &g_resources);
     g_lua.bindSingletonFunction("g_resources", "decompressArchive", &ResourceManager::decompressArchive, &g_resources);
+    g_lua.bindSingletonFunction("g_resources", "loadFileList", &ResourceManager::loadFileList, &g_resources);
+    g_lua.bindSingletonFunction("g_resources", "getChangedFiles", &ResourceManager::getChangedFiles, &g_resources);
+    g_lua.bindSingletonFunction("g_resources", "getRefusedFiles", &ResourceManager::getRefusedFiles, &g_resources);
+    g_lua.bindSingletonFunction("g_resources", "clientProof", &ResourceManager::clientProof, &g_resources);
 
     // Stats
     g_lua.registerSingletonClass("g_stats");
